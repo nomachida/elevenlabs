@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#05060a" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Binaural Sleep Agent</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="title-wrap">
+        <h1 class="title">Binaural Sleep Agent</h1>
+        <div class="status-line">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">待機中（イヤホン推奨）</span>
+          <span id="timerBadge"></span>
+        </div>
+      </div>
+      <button id="dimBtn" class="icon-btn" type="button">暗くする</button>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <section class="pad-card" aria-label="バイノーラル定位パッド">
+      <div class="pad-wrap">
+        <canvas id="spatialCanvas" width="620" height="620"></canvas>
+      </div>
+      <div class="coord-readout">
+        <span id="posLabel">位置: 左耳そば</span>
+        <span id="distLabel">距離: 0.30m</span>
+      </div>
+      <div class="preset-grid">
+        <button class="pill active" data-mode="left" type="button">左耳そば</button>
+        <button class="pill" data-mode="right" type="button">右耳そば</button>
+        <button class="pill" data-mode="center" type="button">正面ちかく</button>
+        <button class="pill" data-mode="drift" type="button">枕元ゆらぎ</button>
+        <button class="pill" data-mode="per-turn" type="button">発話ごと移動</button>
+        <button class="pill" data-mode="behind" type="button">耳のうしろ</button>
+      </div>
+    </section>
+
+    <section class="call-bar">
+      <button id="callBtn" class="call-btn" type="button">おやすみ通話を開始</button>
+      <button id="muteBtn" class="mute-btn" type="button" title="自分のマイクを一時ミュート">マイクON</button>
+    </section>
+
+    <section class="sub-actions">
+      <button id="testAudioBtn" class="sub-btn" type="button">立体音響テスト（無料）</button>
+      <button id="toggleCaptionBtn" class="sub-btn" type="button">字幕: 表示</button>
+    </section>
+
+    <section id="captionBox" class="caption-box" aria-live="polite">
+      <div style="opacity: 0.65;">イヤホンを装着して「立体音響テスト（無料）」で左右の動きを確認してから通話を開始できます。</div>
+    </section>
+
+    <details class="settings">
+      <summary>詳細設定（Agent ID・音質・スリープタイマー）</summary>
+      <div class="settings-body">
+        <div class="field">
+          <div class="field-row">
+            <label for="agentIdInput">ElevenLabs Agent ID</label>
+          </div>
+          <input
+            id="agentIdInput"
+            type="text"
+            value=""
+            placeholder="agent_xxxxxxxxxxxxxxxxxxxx"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="hint">URL に <code>?agent_id=agent_...</code> を付けて開くと自動入力され、端末内に保存されます（公開リポジトリに ID を残さず使えます）。</p>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="sleepTimerSelect">スリープ自動終了タイマー</label>
+          </div>
+          <select id="sleepTimerSelect">
+            <option value="0">なし（Agent 側の上限に従う）</option>
+            <option value="10">10 分でフェードアウト終了</option>
+            <option value="20">20 分でフェードアウト終了</option>
+            <option value="30" selected>30 分でフェードアウト終了</option>
+            <option value="45">45 分でフェードアウト終了</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="proximitySlider">耳元の近接感（低域＋息の空気感）</label>
+            <span id="proximityVal">75%</span>
+          </div>
+          <input id="proximitySlider" type="range" min="0" max="100" value="75" />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="reverbSlider">部屋のやわらかい響き（頭外定位）</label>
+            <span id="reverbVal">20%</span>
+          </div>
+          <input id="reverbSlider" type="range" min="0" max="60" value="20" />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="volumeSlider">出力音量</label>
+            <span id="volumeVal">85%</span>
+          </div>
+          <input id="volumeSlider" type="range" min="10" max="140" value="85" />
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

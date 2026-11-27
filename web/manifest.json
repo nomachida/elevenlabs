@@ -1,0 +1,10 @@
+{
+  "name": "Binaural Sleep Agent",
+  "short_name": "SleepVoice",
+  "description": "Pseudo-binaural HRTF voice conversation client for ElevenLabs Agents on iPhone Safari",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "orientation": "portrait"
+}
