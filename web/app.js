@@ -26,6 +26,7 @@
   const stereoSafeToggle = document.getElementById("stereoSafeToggle");
   const autoStreamToggle = document.getElementById("autoStreamToggle");
   const autoIntervalSelect = document.getElementById("autoIntervalSelect");
+  const cueLengthSelect = document.getElementById("cueLengthSelect");
   const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
@@ -75,6 +76,7 @@
     voicePreset: "default", // default | toru_v3 | akari_v2
     autoStreamEnabled: true,
     autoInterval: "mid", // fast | mid | slow
+    cueLength: "long", // short | long
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
@@ -484,39 +486,46 @@
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
-  // --- Native ElevenLabs ASMR Relaxation Director (breaths, sighs, vocal tags & onomatopoeia) ---
-  const ASMR_CUE_BY_ID = {
-    breath:
-      "[演出指示] 言葉や質問は一切入れず、耳元でゆっくり穏やかな寝息と吐息だけを出してください。例: `[sighs] ふぅ…… [exhales] すぅ……ん……`",
-    koshi:
-      "[演出指示] 会話や質問はせず、耳かきのリラックス系オノマトペだけを小さくゆっくり囁いてください。例: `[whispers] こしこし……こしょこしょ……ん……`",
-    sasu:
-      "[演出指示] 会話や質問はせず、優しく撫でたりマッサージするリラックス系オノマトペだけを囁いてください。例: `[whispers] さすさす……ごしごし……ぽんぽん……`",
-    kiss:
-      "[演出指示] 会話や質問はせず、耳元でやさしいキス音やちゅこちゅこ系の柔らかい音だけを小さく囁いてください。例: `[whispers] [kisses] ちゅ……ちゅこちゅこ……ん……`",
-    hum:
-      "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という音や小さな鼻歌・ハミングだけを囁いてください。例: `[shushes] しー…… [hums] んん〜……ふぅ……`",
-    yawn:
-      "[演出指示] 会話や質問はせず、眠そうな小さなあくびや、くすっと優しい吐息まじりの笑い声だけを出してください。例: `[yawns] ふぁ…… [giggles] [whispers] んふ……`",
+  // --- Native ElevenLabs ASMR Relaxation Director (breaths, sighs, vocal tags & long rhythmic onomatopoeia) ---
+  const ASMR_CUE_TEMPLATES = {
+    breath: {
+      short: "[演出指示] 言葉や質問は一切入れず、耳元で穏やかな寝息と吐息だけを出してください。例: `[sighs] ふぅ…… [exhales] すぅ……ん……`",
+      long: "[演出指示] 言葉や質問は一切入れず、耳元でゆっくり穏やかな寝息と吐息を三点リーダーで間を取りながら8〜12回ほどゆったり長く続けてください。例: `[sighs] ふぅ……すぅ…… [exhales] ふぅ……ん……すぅ……ふぅ……んん……すぅ……ふぅ……`",
+    },
+    koshi: {
+      short: "[演出指示] 会話や質問はせず、耳かきのリラックス系オノマトペだけを小さくゆっくり囁いてください。例: `[whispers] こしこし……こしょこしょ……ん……`",
+      long: "[演出指示] 会話や質問はせず、耳元で耳かき・くすぐり系のリラックスオノマトペ（こしこし、こしょこしょ、しこしこ）を三点リーダーで間を取りながら8〜12回ほどゆったり長く連続で囁いてください。例: `[whispers] こしこし……こしこし……こしょこしょ……ん……こしこし……しこしこ……こしょこしょ……ふぅ……こしこし……`",
+    },
+    sasu: {
+      short: "[演出指示] 会話や質問はせず、優しく撫でたりマッサージするリラックス系オノマトペだけを囁いてください。例: `[whispers] さすさす……ごしごし……ぽんぽん……`",
+      long: "[演出指示] 会話や質問はせず、耳元で優しく撫でる・マッサージするリラックスオノマトペ（さすさす、ごしごし、ぽんぽん、よしよし）を三点リーダーで間を取りながら8〜12回ほどゆったり長く連続で囁いてください。例: `[whispers] さすさす……さすさす……ごしごし……ふぅ……さすさす……ぽんぽん……よしよし……さすさす……`",
+    },
+    kiss: {
+      short: "[演出指示] 会話や質問はせず、耳元でやさしいキス音やちゅこちゅこ系の柔らかい音だけを小さく囁いてください。例: `[whispers] [kisses] ちゅ……ちゅこちゅこ……ん……`",
+      long: "[演出指示] 会話や質問はせず、耳元でやさしいキス音と柔らかいオノマトペ（ちゅ、ちゅこちゅこ、ん……）を三点リーダーで間を取りながら8〜10回ほどゆったり長く連続で囁いてください。例: `[whispers] [kisses] ちゅ……ん……ちゅこちゅこ……ちゅ…… [sighs] ふぅ……ちゅこちゅこ……ちゅ……ん……`",
+    },
+    hum: {
+      short: "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という音や小さな鼻歌・ハミングだけを囁いてください。例: `[shushes] しー…… [hums] んん〜……ふぅ……`",
+      long: "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という息音と優しい子守唄のようなハミング・鼻歌を三点リーダーで間を取りながらゆったり長め（10〜15秒ほど）に続けてください。例: `[shushes] しー……しー…… [hums] んん〜……ん〜……ふぅ…… [shushes] しー……ん〜……`",
+    },
+    yawn: {
+      short: "[演出指示] 会話や質問はせず、眠そうな小さなあくびや、くすっと優しい吐息まじりの笑い声だけを出してください。例: `[yawns] ふぁ…… [giggles] [whispers] んふ……`",
+      long: "[演出指示] 会話や質問はせず、眠そうな小さなあくび、くすっと優しい吐息まじりの笑い声、まどろむ寝息を三点リーダーで間を取りながらゆったり長めに続けてください。例: `[yawns] ふぁ……んん…… [giggles] [whispers] んふ……ふぅ……すぅ……ん……ふぅ……`",
+    },
   };
 
+  function getAsmrCue(kind) {
+    const entry = ASMR_CUE_TEMPLATES[kind] || ASMR_CUE_TEMPLATES.breath;
+    return state.cueLength === "short" ? entry.short : entry.long;
+  }
+
   const AUTO_STREAM_SCENES = [
-    { x: -0.26, z: -0.02, cue: ASMR_CUE_BY_ID.breath },
-    { x: 0.26, z: -0.02, cue: ASMR_CUE_BY_ID.koshi },
-    { x: -0.28, z: 0.06, cue: ASMR_CUE_BY_ID.sasu },
-    { x: 0.28, z: 0.06, cue: ASMR_CUE_BY_ID.kiss },
-    { x: -0.25, z: -0.04, cue: ASMR_CUE_BY_ID.hum },
-    { x: 0.25, z: -0.04, cue: ASMR_CUE_BY_ID.yawn },
-    {
-      x: -0.27,
-      z: 0.02,
-      cue: "[演出指示] 言葉は入れず、耳元でリズミカルな柔らかいオノマトペ（しこしこ……こしこし……すぅ……）だけを囁いてください。",
-    },
-    {
-      x: 0.27,
-      z: 0.02,
-      cue: "[演出指示] 言葉や質問は入れず、静かな寝息と小さな吐息（[exhales] すぅ……ふぅ…… [gulps] ん……）だけをゆっくり囁いてください。",
-    },
+    { x: -0.26, z: -0.02, kind: "breath" },
+    { x: 0.26, z: -0.02, kind: "koshi" },
+    { x: -0.28, z: 0.06, kind: "sasu" },
+    { x: 0.28, z: 0.06, kind: "kiss" },
+    { x: -0.25, z: -0.04, kind: "hum" },
+    { x: 0.25, z: -0.04, kind: "yawn" },
   ];
 
   function clearAutoStreamTimer() {
@@ -570,7 +579,7 @@
       lastAutoPromptIdx = idx;
       const scene = AUTO_STREAM_SCENES[idx];
 
-      sendAsmrCue(scene.cue, { x: scene.x, z: scene.z });
+      sendAsmrCue(getAsmrCue(scene.kind), { x: scene.x, z: scene.z });
     }, delayMs);
   }
 
@@ -1150,10 +1159,16 @@
     }
   });
 
+  cueLengthSelect.addEventListener("change", () => {
+    state.cueLength = cueLengthSelect.value;
+  });
+
   cueButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      const cue = ASMR_CUE_BY_ID[btn.dataset.cue];
-      if (cue) sendAsmrCue(cue);
+      const kind = btn.dataset.cue;
+      if (kind && ASMR_CUE_TEMPLATES[kind]) {
+        sendAsmrCue(getAsmrCue(kind));
+      }
     });
   });
 

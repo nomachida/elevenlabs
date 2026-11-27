@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -190,6 +190,16 @@
 
         <div class="field">
           <div class="field-row">
+            <label for="cueLengthSelect">1回のオノマトペ・吐息の長さ</label>
+          </div>
+          <select id="cueLengthSelect">
+            <option value="short">短め（2〜4回）</option>
+            <option value="long" selected>長め・ゆったり（8〜12回連続）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
             <label for="sleepTimerSelect">スリープ自動終了タイマー</label>
           </div>
           <select id="sleepTimerSelect">
@@ -236,6 +246,6 @@
     </details>
   </main>
 
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>
