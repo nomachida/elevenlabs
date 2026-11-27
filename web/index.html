@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <main class="app">
@@ -64,6 +64,11 @@
       <button id="testAudioBtn" class="sub-btn" type="button">立体音響テスト（無料）</button>
       <button id="toggleCaptionBtn" class="sub-btn" type="button">字幕: 表示</button>
     </section>
+
+    <form id="textChatForm" class="text-chat-bar">
+      <input id="textChatInput" type="text" placeholder="テキストで話しかける（マイク不使用・完全ステレオ維持）" autocomplete="off" />
+      <button id="textChatSend" type="submit">送信</button>
+    </form>
 
     <section id="captionBox" class="caption-box" aria-live="polite">
       <div style="opacity: 0.65;">まず「立体音響テスト（無料）」で左右の分離（L/R）を確認してください。AirPods 等では「ステレオを空間化」をオフにすると定位がくっきりします。</div>
@@ -135,6 +140,6 @@
     </details>
   </main>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>

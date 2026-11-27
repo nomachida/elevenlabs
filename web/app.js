@@ -32,6 +32,8 @@
   const stereoSafeToggle = document.getElementById("stereoSafeToggle");
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
+  const textChatForm = document.getElementById("textChatForm");
+  const textChatInput = document.getElementById("textChatInput");
   const captionBox = document.getElementById("captionBox");
   const dimBtn = document.getElementById("dimBtn");
   const agentIdInput = document.getElementById("agentIdInput");
@@ -186,7 +188,21 @@
     return buffer;
   }
 
+  function setIosAudioSession(mode) {
+    // iOS Safari 16.4+ Audio Session API:
+    // "playback" keeps Bluetooth headphones in high-res Stereo A2DP;
+    // "play-and-record" allows mic input (forces HFP mono on Bluetooth).
+    try {
+      if (navigator.audioSession && "type" in navigator.audioSession) {
+        navigator.audioSession.type = mode;
+      }
+    } catch (_) {}
+  }
+
   function ensureAudioContext() {
+    if (!state.micActive) {
+      setIosAudioSession("playback");
+    }
     if (audioCtx) {
       if (audioCtx.state === "suspended") {
         audioCtx.resume();
@@ -517,6 +533,7 @@
       showError("マイクが利用できません。HTTPS の Safari で開いているか確認してください。");
       return;
     }
+    setIosAudioSession("play-and-record");
     const ctx = ensureAudioContext();
     await ctx.resume();
 
@@ -549,11 +566,12 @@
     state.micActive = true;
     updateTalkButtonUi();
     if (state.connected) {
-      setStatus("connected", "マイク入力中（話し終えたらOFFでステレオ復帰）");
+      setStatus("connected", "マイク入力中（OFF で Bluetooth ステレオ復帰）");
     }
   }
 
   function closeMicrophone() {
+    const wasActive = state.micActive;
     state.micActive = false;
     if (micProcessor) {
       try {
@@ -570,6 +588,12 @@
     if (micStream) {
       micStream.getTracks().forEach((t) => t.stop());
       micStream = null;
+    }
+    // Kick iOS Safari AudioSession back to "playback" so Bluetooth returns to Stereo A2DP!
+    setIosAudioSession("playback");
+    if (wasActive && audioCtx && audioCtx.state === "running") {
+      // Brief suspend/resume forces WebKit to re-apply the A2DP playback route cleanly
+      audioCtx.suspend().then(() => audioCtx && audioCtx.resume()).catch(() => {});
     }
     updateTalkButtonUi();
     if (state.connected) {
@@ -894,6 +918,19 @@
     state.showCaptions = !state.showCaptions;
     captionBox.style.display = state.showCaptions ? "block" : "none";
     toggleCaptionBtn.textContent = state.showCaptions ? "字幕: 表示" : "字幕: 非表示";
+  });
+
+  textChatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = textChatInput.value.trim();
+    if (!text) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showError("先に「おやすみ通話を開始」を押してください。");
+      return;
+    }
+    ws.send(JSON.stringify({ type: "user_message", text }));
+    appendCaption("user", text);
+    textChatInput.value = "";
   });
 
   dimBtn.addEventListener("click", () => {

@@ -438,3 +438,28 @@ details.settings[open] summary::after {
   background: rgba(123, 198, 154, 0.24);
   border-color: rgba(123, 198, 154, 0.7);
 }
+
+.text-chat-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.text-chat-bar input {
+  flex: 1;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.text-chat-bar button {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 0 14px;
+  font-size: 12px;
+  cursor: pointer;
+}
