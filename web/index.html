@@ -8,9 +8,32 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
+  <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
+    <form id="lockForm" class="lock-card">
+      <div class="lock-icon">🌙</div>
+      <h2 class="lock-title">Binaural Sleep Agent</h2>
+      <p class="lock-desc">パスコードを入力してロックを解除してください</p>
+      <input
+        id="passcodeInput"
+        class="lock-input"
+        type="password"
+        inputmode="numeric"
+        autocomplete="current-password"
+        placeholder="パスコード"
+        required
+      />
+      <label class="lock-remember">
+        <input id="rememberDeviceCheck" type="checkbox" checked />
+        <span>この端末でロック解除を記憶する</span>
+      </label>
+      <div id="lockError" class="lock-error"></div>
+      <button id="unlockBtn" class="call-btn lock-btn" type="submit">ロック解除</button>
+    </form>
+  </div>
+
   <main class="app">
     <header class="header">
       <div class="title-wrap">
@@ -21,7 +44,10 @@
           <span id="timerBadge"></span>
         </div>
       </div>
-      <button id="dimBtn" class="icon-btn" type="button">暗くする</button>
+      <div class="header-actions">
+        <button id="lockBtn" class="icon-btn" type="button">ロック</button>
+        <button id="dimBtn" class="icon-btn" type="button">暗くする</button>
+      </div>
     </header>
 
     <div id="errorBanner" class="error-banner" role="alert"></div>
@@ -122,7 +148,7 @@
             id="agentIdInput"
             type="text"
             value=""
-            placeholder="agent_xxxxxxxxxxxxxxxxxxxx"
+            placeholder="ロック解除後に自動入力されます"
             autocomplete="off"
             spellcheck="false"
           />
@@ -130,13 +156,13 @@
 
         <div class="field">
           <div class="field-row">
-            <label for="toruVoiceInput">toru_v3 の Voice ID</label>
+            <label for="toruVoiceInput">toru_v3 (仮: toru_v2) の Voice ID</label>
           </div>
           <input
             id="toruVoiceInput"
             type="text"
             value=""
-            placeholder="voice_id を入力（URL ?toru_voice=... でも自動保存）"
+            placeholder="ロック解除後に自動入力されます"
             autocomplete="off"
             spellcheck="false"
           />
@@ -150,7 +176,7 @@
             id="akariVoiceInput"
             type="text"
             value=""
-            placeholder="voice_id を入力（URL ?akari_voice=... でも自動保存）"
+            placeholder="ロック解除後に自動入力されます"
             autocomplete="off"
             spellcheck="false"
           />
@@ -224,6 +250,6 @@
     </details>
   </main>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

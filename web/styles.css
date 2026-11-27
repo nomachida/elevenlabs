@@ -528,3 +528,88 @@ details.settings[open] summary::after {
   white-space: nowrap;
   cursor: pointer;
 }
+
+.header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Passcode Lock Overlay */
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(5, 6, 10, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.lock-overlay.hidden {
+  display: none;
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+}
+
+.lock-icon {
+  font-size: 32px;
+}
+
+.lock-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.lock-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.lock-input {
+  width: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 14px;
+  font-size: 18px;
+  text-align: center;
+  letter-spacing: 0.22em;
+}
+
+.lock-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.lock-error {
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.lock-btn {
+  width: 100%;
+}

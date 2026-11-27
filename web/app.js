@@ -38,6 +38,13 @@
   const textChatInput = document.getElementById("textChatInput");
   const captionBox = document.getElementById("captionBox");
   const dimBtn = document.getElementById("dimBtn");
+  const lockBtn = document.getElementById("lockBtn");
+  const lockOverlay = document.getElementById("lockOverlay");
+  const lockForm = document.getElementById("lockForm");
+  const passcodeInput = document.getElementById("passcodeInput");
+  const rememberDeviceCheck = document.getElementById("rememberDeviceCheck");
+  const lockError = document.getElementById("lockError");
+  const unlockBtn = document.getElementById("unlockBtn");
   const agentIdInput = document.getElementById("agentIdInput");
   const toruVoiceInput = document.getElementById("toruVoiceInput");
   const akariVoiceInput = document.getElementById("akariVoiceInput");
@@ -120,22 +127,130 @@
   let sleepInterval = null;
   let sleepEndEpoch = 0;
 
-  // --- Initialization & URL/localStorage Persistence ---
+  // --- AES-256-GCM Encrypted Config & Passcode Lock ---
+  // Plaintext Agent/Voice IDs are never stored in the public repository;
+  // they are decrypted client-side via Web Crypto (PBKDF2-SHA256 + AES-256-GCM).
+  const ENCRYPTED_CONFIG = {
+    iterations: 250000,
+    salt: "WOlyiGCkpgfk9H7MdULqRw==",
+    iv: "n78GcH5Xcnq/f1O/",
+    data: "wRqeL4a/tsYc+doEH9KzVb27ob6y0uIRbCTj2DTYpEuQjBkUcK4N/sZPVXCFh4U2kn433+nsQ9uwrhjHUNV1ngs/g4vcXoxQpmG2gm8z6lsQ8hd0cwY31gJNQOjbgXnYl7SORXcY4wxp3rVlFmqHMgNbADmkjYRw04ho096wzEtzxzd1jffUKPAA",
+  };
+  const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v1";
   const urlParams = new URLSearchParams(window.location.search);
 
-  function initStoredInput(inputEl, paramKey, storageKey) {
-    const fromUrl = (urlParams.get(paramKey) || "").trim();
-    if (fromUrl) localStorage.setItem(storageKey, fromUrl);
-    inputEl.value = fromUrl || localStorage.getItem(storageKey) || "";
-    inputEl.addEventListener("change", () => {
-      const val = inputEl.value.trim();
-      localStorage.setItem(storageKey, val);
-    });
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
   }
 
-  initStoredInput(agentIdInput, "agent_id", "binaural_agent_id");
-  initStoredInput(toruVoiceInput, "toru_voice", "binaural_toru_voice_id");
-  initStoredInput(akariVoiceInput, "akari_voice", "binaural_akari_voice_id");
+  async function decryptConfig(passcode) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error("HTTPS 環境（Web Crypto API）で開いてください。");
+    }
+    const enc = new TextEncoder();
+    const baseKey = await window.crypto.subtle.importKey(
+      "raw",
+      enc.encode(passcode),
+      "PBKDF2",
+      false,
+      ["deriveKey"]
+    );
+    const aesKey = await window.crypto.subtle.deriveKey(
+      {
+        name: "PBKDF2",
+        salt: b64ToBytes(ENCRYPTED_CONFIG.salt),
+        iterations: ENCRYPTED_CONFIG.iterations,
+        hash: "SHA-256",
+      },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"]
+    );
+    const plainBuf = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64ToBytes(ENCRYPTED_CONFIG.iv) },
+      aesKey,
+      b64ToBytes(ENCRYPTED_CONFIG.data)
+    );
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  function applyDecryptedIds(cfg) {
+    const fromUrlAgent = (urlParams.get("agent_id") || "").trim();
+    const fromUrlToru = (urlParams.get("toru_voice") || "").trim();
+    const fromUrlAkari = (urlParams.get("akari_voice") || "").trim();
+
+    agentIdInput.value = fromUrlAgent || localStorage.getItem("binaural_agent_id") || cfg.agent_id || "";
+    toruVoiceInput.value = fromUrlToru || localStorage.getItem("binaural_toru_voice_id") || cfg.toru_voice || "";
+    akariVoiceInput.value = fromUrlAkari || localStorage.getItem("binaural_akari_voice_id") || cfg.akari_voice || "";
+    updateVoiceUi();
+  }
+
+  function unlockWithConfig(cfg, remember) {
+    applyDecryptedIds(cfg);
+    if (remember) {
+      localStorage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify(cfg));
+    }
+    lockOverlay.classList.add("hidden");
+    passcodeInput.value = "";
+    lockError.textContent = "";
+  }
+
+  function lockApp() {
+    disconnectCall();
+    stopBinauralTest();
+    localStorage.removeItem(UNLOCK_STORAGE_KEY);
+    localStorage.removeItem("binaural_agent_id");
+    localStorage.removeItem("binaural_toru_voice_id");
+    localStorage.removeItem("binaural_akari_voice_id");
+    agentIdInput.value = "";
+    toruVoiceInput.value = "";
+    akariVoiceInput.value = "";
+    updateVoiceUi();
+    lockOverlay.classList.remove("hidden");
+    passcodeInput.focus();
+  }
+
+  agentIdInput.addEventListener("change", () => localStorage.setItem("binaural_agent_id", agentIdInput.value.trim()));
+  toruVoiceInput.addEventListener("change", () => localStorage.setItem("binaural_toru_voice_id", toruVoiceInput.value.trim()));
+  akariVoiceInput.addEventListener("change", () => localStorage.setItem("binaural_akari_voice_id", akariVoiceInput.value.trim()));
+
+  // Auto-unlock if this device previously unlocked
+  try {
+    const savedRaw = localStorage.getItem(UNLOCK_STORAGE_KEY);
+    if (savedRaw) {
+      const savedCfg = JSON.parse(savedRaw);
+      if (savedCfg && savedCfg.agent_id) {
+        unlockWithConfig(savedCfg, false);
+      }
+    }
+  } catch (_) {
+    localStorage.removeItem(UNLOCK_STORAGE_KEY);
+  }
+
+  lockForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = passcodeInput.value.trim();
+    if (!code) return;
+    unlockBtn.disabled = true;
+    unlockBtn.textContent = "確認中…";
+    lockError.textContent = "";
+    try {
+      const cfg = await decryptConfig(code);
+      unlockWithConfig(cfg, rememberDeviceCheck.checked);
+    } catch (_) {
+      lockError.textContent = "パスコードが違います";
+      passcodeInput.select();
+    } finally {
+      unlockBtn.disabled = false;
+      unlockBtn.textContent = "ロック解除";
+    }
+  });
+
+  lockBtn.addEventListener("click", lockApp);
 
   const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
   if (["default", "toru_v3", "akari_v2"].includes(initialVoicePreset)) {
