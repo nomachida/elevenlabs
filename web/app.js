@@ -1,9 +1,16 @@
 /**
- * Binaural Sleep Agent — Real-time Pseudo-Binaural (HRTF) Web Client for ElevenLabs Agents.
+ * Binaural Sleep Agent — Near-Field ASMR Pseudo-Binaural Engine for ElevenLabs Agents.
  *
- * Uses Web Audio API PannerNode (panningModel = 'HRTF') + distance-coupled Proximity EQ
- * + procedural bedroom early-reflection ConvolverNode on top of ElevenLabs Conversational AI
- * WebSocket PCM streaming, ensuring reliable HRTF spatialization on iPhone Safari.
+ * Key audio engineering improvements for iPhone Safari + AirPods / earphones:
+ * 1. Explicit Near-Field Dual-Ear Binaural DSP:
+ *    - Strong ear-close ILD (up to -24 dB separation when right beside one ear)
+ *    - Far-ear Head-Shadow Low-Pass Filter (drops smoothly down to ~950 Hz on opposite ear)
+ *    - Physical ITD fractional DelayNode (0..0.68 ms on lagging ear)
+ *    - Front/back pinna warmth + distance-coupled Proximity EQ
+ * 2. Bluetooth A2DP Stereo-Safe Mode (default ON):
+ *    - Calling getUserMedia() on iOS forces Bluetooth earphones (AirPods) into 16kHz MONO HFP!
+ *    - In Stereo-Safe Mode, the app streams software silence PCM while listening (keeping A2DP
+ *      full-bandwidth stereo binaural intact!) and only opens the mic when "話す" is toggled ON.
  */
 
 (() => {
@@ -21,13 +28,16 @@
   const posLabel = document.getElementById("posLabel");
   const distLabel = document.getElementById("distLabel");
   const callBtn = document.getElementById("callBtn");
-  const muteBtn = document.getElementById("muteBtn");
+  const talkBtn = document.getElementById("talkBtn");
+  const stereoSafeToggle = document.getElementById("stereoSafeToggle");
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
   const captionBox = document.getElementById("captionBox");
   const dimBtn = document.getElementById("dimBtn");
   const agentIdInput = document.getElementById("agentIdInput");
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
+  const binauralSlider = document.getElementById("binauralSlider");
+  const binauralVal = document.getElementById("binauralVal");
   const proximitySlider = document.getElementById("proximitySlider");
   const proximityVal = document.getElementById("proximityVal");
   const reverbSlider = document.getElementById("reverbSlider");
@@ -36,44 +46,54 @@
   const volumeVal = document.getElementById("volumeVal");
   const presetButtons = Array.from(document.querySelectorAll(".pill"));
 
-  // Spatial state (meters in Web Audio listener coords: x=right+, z=back+, y=up+)
+  // Spatial state (meters: x=right+, z=back+)
   const state = {
-    x: -0.32,
-    z: -0.04,
-    targetX: -0.32,
-    targetZ: -0.04,
-    mode: "left", // left | right | center | drift | per-turn | behind | manual
+    x: -0.28,
+    z: -0.02,
+    targetX: -0.28,
+    targetZ: -0.02,
+    mode: "left",
     perTurnSide: -1,
     driftPhase: 0,
     isDragging: false,
     connected: false,
     connecting: false,
-    micMuted: false,
+    stereoSafeMode: true,
+    micActive: false,
     showCaptions: true,
     testRunning: false,
-    proximityAmount: 0.75,
-    reverbAmount: 0.20,
-    masterVolume: 0.85,
+    binauralDepth: 0.90,
+    proximityAmount: 0.80,
+    reverbAmount: 0.12,
+    masterVolume: 0.90,
   };
 
-  // Web Audio & WebSocket state
+  // Web Audio Dual-Ear Binaural Graph nodes
   let audioCtx = null;
   let inputBus = null;
   let lowShelf = null;
   let highShelf = null;
-  let panner = null;
+  let delayL = null;
+  let delayR = null;
+  let shadowL = null;
+  let shadowR = null;
+  let gainL = null;
+  let gainR = null;
+  let merger = null;
   let dryGain = null;
   let reverbSend = null;
   let convolver = null;
-  let masterGain = null;
   let compressor = null;
+  let masterGain = null;
   let analyser = null;
   let analyserBins = null;
 
+  // WebSocket & Mic streaming state
   let ws = null;
   let micStream = null;
   let micSource = null;
   let micProcessor = null;
+  let silentKeepaliveTimer = null;
   let outputSampleRate = 16000;
   let inputSampleRate = 16000;
   let nextPlayTime = 0;
@@ -115,9 +135,26 @@
     statusText.textContent = text;
   }
 
+  function updateTalkButtonUi() {
+    if (!state.connected) {
+      talkBtn.textContent = state.stereoSafeMode ? "話す (待機)" : "常時マイク";
+      talkBtn.classList.remove("talking", "muted");
+      return;
+    }
+    if (state.micActive) {
+      talkBtn.textContent = state.stereoSafeMode ? "話し中 (タップで終了)" : "マイク ON";
+      talkBtn.classList.add("talking");
+      talkBtn.classList.remove("muted");
+    } else {
+      talkBtn.textContent = state.stereoSafeMode ? "話す (タップでON)" : "ミュート中";
+      talkBtn.classList.remove("talking");
+      talkBtn.classList.add("muted");
+    }
+  }
+
   function appendCaption(role, text) {
     if (!text) return;
-    if (captionBox.children.length === 1 && captionBox.children[0].tagName === "DIV" && !captionBox.children[0].className) {
+    if (captionBox.children.length === 1 && !captionBox.children[0].className) {
       captionBox.innerHTML = "";
     }
     const div = document.createElement("div");
@@ -130,8 +167,8 @@
     captionBox.scrollTop = captionBox.scrollHeight;
   }
 
-  // --- Web Audio HRTF Engine ---
-  function createBedroomImpulse(ctx, durationSec = 0.34) {
+  // --- Near-Field Dual-Ear Binaural Engine ---
+  function createBedroomImpulse(ctx, durationSec = 0.28) {
     const sr = ctx.sampleRate;
     const len = Math.floor(sr * durationSec);
     const buffer = ctx.createBuffer(2, len, sr);
@@ -140,11 +177,10 @@
       let lp = 0;
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        // Soft exponential bedroom reflection tail, low-passed for warmth
-        const env = Math.pow(1 - t, 3.2) * (i < sr * 0.008 ? i / (sr * 0.008) : 1.0);
+        const env = Math.pow(1 - t, 3.6) * (i < sr * 0.008 ? i / (sr * 0.008) : 1.0);
         const white = (Math.random() * 2 - 1) * env;
-        lp = lp * 0.72 + white * 0.28;
-        data[i] = lp * 0.45;
+        lp = lp * 0.76 + white * 0.24;
+        data[i] = lp * 0.35;
       }
     }
     return buffer;
@@ -164,43 +200,35 @@
     inputBus = audioCtx.createGain();
     inputBus.gain.value = 1.0;
 
-    // Proximity EQ: subtle warmth (160Hz) + whisper airiness (7.5kHz) modulated by distance
+    // Proximity EQ: warm lows (160Hz) + breathy whisper highs (6.5kHz) when close to ear
     lowShelf = audioCtx.createBiquadFilter();
     lowShelf.type = "lowshelf";
     lowShelf.frequency.value = 160;
-    lowShelf.gain.value = 2.0;
+    lowShelf.gain.value = 2.5;
 
     highShelf = audioCtx.createBiquadFilter();
     highShelf.type = "highshelf";
-    highShelf.frequency.value = 7500;
-    highShelf.gain.value = 1.5;
+    highShelf.frequency.value = 6500;
+    highShelf.gain.value = 2.0;
 
-    // Core HRTF Binaural Panner
-    panner = audioCtx.createPanner();
-    panner.panningModel = "HRTF";
-    panner.distanceModel = "inverse";
-    panner.refDistance = 0.32;
-    panner.maxDistance = 4.0;
-    panner.rolloffFactor = 0.85;
-    panner.coneInnerAngle = 360;
-    panner.coneOuterAngle = 360;
+    // Dual-ear ITD (DelayNode) + Head-Shadow Lowpass + Near-Field ILD Gain
+    delayL = audioCtx.createDelay(0.01);
+    delayR = audioCtx.createDelay(0.01);
 
-    // Listener faces -Z (top of pad), head up +Y
-    const listener = audioCtx.listener;
-    if (listener.positionX) {
-      listener.positionX.value = 0;
-      listener.positionY.value = 0;
-      listener.positionZ.value = 0;
-      listener.forwardX.value = 0;
-      listener.forwardY.value = 0;
-      listener.forwardZ.value = -1;
-      listener.upX.value = 0;
-      listener.upY.value = 1;
-      listener.upZ.value = 0;
-    } else if (listener.setOrientation) {
-      listener.setPosition(0, 0, 0);
-      listener.setOrientation(0, 0, -1, 0, 1, 0);
-    }
+    shadowL = audioCtx.createBiquadFilter();
+    shadowL.type = "lowpass";
+    shadowL.frequency.value = 18000;
+    shadowL.Q.value = 0.65;
+
+    shadowR = audioCtx.createBiquadFilter();
+    shadowR.type = "lowpass";
+    shadowR.frequency.value = 18000;
+    shadowR.Q.value = 0.65;
+
+    gainL = audioCtx.createGain();
+    gainR = audioCtx.createGain();
+
+    merger = audioCtx.createChannelMerger(2);
 
     dryGain = audioCtx.createGain();
     dryGain.gain.value = 1.0;
@@ -212,11 +240,11 @@
     convolver.buffer = createBedroomImpulse(audioCtx);
 
     compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.value = -10;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 4;
+    compressor.threshold.value = -9;
+    compressor.knee.value = 16;
+    compressor.ratio.value = 3.5;
     compressor.attack.value = 0.005;
-    compressor.release.value = 0.15;
+    compressor.release.value = 0.14;
 
     masterGain = audioCtx.createGain();
     masterGain.gain.value = state.masterVolume;
@@ -225,13 +253,22 @@
     analyser.fftSize = 256;
     analyserBins = new Uint8Array(analyser.frequencyBinCount);
 
-    // Wiring
+    // Wire Mono Input -> Proximity EQ -> Dual-Ear L/R Binaural Engine -> Stereo Merger
     inputBus.connect(lowShelf);
     lowShelf.connect(highShelf);
-    highShelf.connect(panner);
 
-    panner.connect(dryGain);
-    panner.connect(reverbSend);
+    highShelf.connect(delayL);
+    delayL.connect(shadowL);
+    shadowL.connect(gainL);
+    gainL.connect(merger, 0, 0);
+
+    highShelf.connect(delayR);
+    delayR.connect(shadowR);
+    shadowR.connect(gainR);
+    gainR.connect(merger, 0, 1);
+
+    merger.connect(dryGain);
+    merger.connect(reverbSend);
     reverbSend.connect(convolver);
 
     dryGain.connect(compressor);
@@ -245,24 +282,56 @@
   }
 
   function applySpatialToAudio(immediate = false) {
-    if (!audioCtx || !panner) return;
+    if (!audioCtx || !gainL || !gainR) return;
     const now = audioCtx.currentTime;
-    const tc = immediate ? 0.005 : 0.06;
+    const tc = immediate ? 0.005 : 0.05;
 
-    // Slight ear-height offset (y = -0.02)
-    if (panner.positionX) {
-      panner.positionX.setTargetAtTime(state.x, now, tc);
-      panner.positionY.setTargetAtTime(-0.02, now, tc);
-      panner.positionZ.setTargetAtTime(state.z, now, tc);
-    } else if (panner.setPosition) {
-      panner.setPosition(state.x, -0.02, state.z);
+    const dist = Math.max(0.16, Math.hypot(state.x, state.z));
+    const sinAz = Math.max(-1, Math.min(1, state.x / dist)); // -1 (Left) .. +1 (Right)
+    const panMag = Math.abs(sinAz);
+    const closeness = Math.max(0, Math.min(1, (0.95 - dist) / 0.78));
+    const depth = state.binauralDepth;
+
+    // 1. Near-field ILD: up to -24 dB on opposite ear when whispering right next to near ear
+    const maxAttenDb = (8.0 + 16.0 * closeness) * depth;
+    const farGain = Math.pow(10, -(maxAttenDb * panMag) / 20);
+    const distAtten = 1.0 / (0.68 + 0.55 * dist);
+
+    let gL = distAtten;
+    let gR = distAtten;
+    if (sinAz <= 0) {
+      // Sound on Left -> Right ear attenuated
+      gR = distAtten * farGain;
+    } else {
+      // Sound on Right -> Left ear attenuated
+      gL = distAtten * farGain;
     }
 
-    // Distance-coupled proximity EQ (closer than 0.65m => warmer low end + airy whisper highs)
-    const dist = Math.hypot(state.x, state.z);
-    const closeness = Math.max(0, Math.min(1, (0.85 - dist) / 0.65));
-    const lowBoost = closeness * 4.5 * state.proximityAmount;
-    const highBoost = (closeness * 3.0 - (1 - closeness) * 1.2) * state.proximityAmount;
+    // 2. Physical ITD: up to 0.68ms delay on the lagging ear
+    const itdSec = panMag * 0.00068 * depth;
+    const dL = sinAz > 0 ? itdSec : 0.0;
+    const dR = sinAz < 0 ? itdSec : 0.0;
+
+    // 3. Far-ear Head Shadow Low-Pass + Back-of-head pinna coloration
+    const backFactor = Math.max(0, Math.min(1, state.z / dist)); // 0 (front) .. 1 (behind)
+    const baseCutoff = 18000 - backFactor * 11500 * depth; // behind head rolls off softly to ~6.5kHz
+    const shadowStrength = panMag * (0.45 + 0.55 * closeness) * depth;
+    // Log-frequency glide from baseCutoff down to ~950 Hz on shadowed ear
+    const farCutoff = Math.max(850, baseCutoff * Math.pow(950 / Math.max(baseCutoff, 1000), shadowStrength));
+
+    const cutL = sinAz > 0 ? farCutoff : baseCutoff;
+    const cutR = sinAz < 0 ? farCutoff : baseCutoff;
+
+    // 4. Distance-coupled Proximity EQ
+    const lowBoost = closeness * 5.0 * state.proximityAmount;
+    const highBoost = (closeness * 3.5 - (1 - closeness) * 1.5) * state.proximityAmount;
+
+    gainL.gain.setTargetAtTime(gL, now, tc);
+    gainR.gain.setTargetAtTime(gR, now, tc);
+    delayL.delayTime.setTargetAtTime(dL, now, tc);
+    delayR.delayTime.setTargetAtTime(dR, now, tc);
+    shadowL.frequency.setTargetAtTime(cutL, now, tc);
+    shadowR.frequency.setTargetAtTime(cutR, now, tc);
 
     lowShelf.gain.setTargetAtTime(lowBoost, now, 0.08);
     highShelf.gain.setTargetAtTime(highBoost, now, 0.08);
@@ -369,9 +438,7 @@
           wakeLock = null;
         });
       }
-    } catch (_) {
-      // Optional enhancement; ignore if browser denies
-    }
+    } catch (_) {}
   }
 
   function releaseWakeLock() {
@@ -425,9 +492,93 @@
     }
   }
 
+  // --- Mic Open / Close (Critical for keeping AirPods in Stereo A2DP!) ---
+  function startSilenceKeepalive() {
+    stopSilenceKeepalive();
+    const samplesPerChunk = Math.floor(inputSampleRate * 0.1); // 100ms
+    const silentB64 = int16ToBase64(new Int16Array(samplesPerChunk));
+    silentKeepaliveTimer = setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN && !state.micActive) {
+        ws.send(JSON.stringify({ user_audio_chunk: silentB64 }));
+      }
+    }, 100);
+  }
+
+  function stopSilenceKeepalive() {
+    if (silentKeepaliveTimer) {
+      clearInterval(silentKeepaliveTimer);
+      silentKeepaliveTimer = null;
+    }
+  }
+
+  async function openMicrophone() {
+    if (state.micActive) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError("マイクが利用できません。HTTPS の Safari で開いているか確認してください。");
+      return;
+    }
+    const ctx = ensureAudioContext();
+    await ctx.resume();
+
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+
+    micSource = ctx.createMediaStreamSource(micStream);
+    micProcessor = ctx.createScriptProcessor(4096, 1, 1);
+
+    const silentSink = ctx.createGain();
+    silentSink.gain.value = 0.0;
+
+    micProcessor.onaudioprocess = (ev) => {
+      if (!ws || ws.readyState !== WebSocket.OPEN || !state.micActive) return;
+      const inputData = ev.inputBuffer.getChannelData(0);
+      const pcm16 = downsampleToInt16(inputData, ctx.sampleRate, inputSampleRate);
+      ws.send(JSON.stringify({ user_audio_chunk: int16ToBase64(pcm16) }));
+    };
+
+    micSource.connect(micProcessor);
+    micProcessor.connect(silentSink);
+    silentSink.connect(ctx.destination);
+
+    state.micActive = true;
+    updateTalkButtonUi();
+    if (state.connected) {
+      setStatus("connected", "マイク入力中（話し終えたらOFFでステレオ復帰）");
+    }
+  }
+
+  function closeMicrophone() {
+    state.micActive = false;
+    if (micProcessor) {
+      try {
+        micProcessor.disconnect();
+      } catch (_) {}
+      micProcessor = null;
+    }
+    if (micSource) {
+      try {
+        micSource.disconnect();
+      } catch (_) {}
+      micSource = null;
+    }
+    if (micStream) {
+      micStream.getTracks().forEach((t) => t.stop());
+      micStream = null;
+    }
+    updateTalkButtonUi();
+    if (state.connected) {
+      setStatus("connected", "通話中（高音質バイノーラル・ステレオ維持）");
+    }
+  }
+
   // --- ElevenLabs Agents WebSocket Call ---
   async function resolveWebSocketUrl(agentId) {
-    // If hosted via local `binaural-vc web`, check if private signed-url endpoint is available
     if (window.location.protocol.startsWith("http") && window.location.hostname) {
       try {
         const res = await fetch(`./api/signed-url?agent_id=${encodeURIComponent(agentId)}`);
@@ -435,9 +586,7 @@
           const data = await res.json();
           if (data.signed_url) return data.signed_url;
         }
-      } catch (_) {
-        // Static hosting (GitHub Pages / Cloudflare Pages etc.) -> direct public WS
-      }
+      } catch (_) {}
     }
     return `wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${encodeURIComponent(agentId)}`;
   }
@@ -448,44 +597,40 @@
 
     const agentId = agentIdInput.value.trim();
     if (!agentId) {
-      showError("Agent ID を入力してください。");
+      showError("詳細設定から ElevenLabs Agent ID を入力してください。");
       return;
     }
     localStorage.setItem("binaural_agent_id", agentId);
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showError("マイクが利用できません。iPhone の Safari から HTTPS の URL で開いているか確認してください。");
-      return;
-    }
-
     state.connecting = true;
     callBtn.disabled = true;
-    setStatus("connecting", "マイクと接続を準備中…");
+    setStatus("connecting", "接続中…");
 
     try {
       const ctx = ensureAudioContext();
       await ctx.resume();
 
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
-      });
-
       const wsUrl = await resolveWebSocketUrl(agentId);
       ws = new WebSocket(wsUrl);
 
-      ws.onopen = () => {
+      ws.onopen = async () => {
         state.connecting = false;
         state.connected = true;
         callBtn.disabled = false;
         callBtn.textContent = "通話を終了";
         callBtn.classList.add("connected");
-        setStatus("connected", "通話中（HRTF バイノーラル）");
-        startMicStreaming();
+
+        startSilenceKeepalive();
+        if (!state.stereoSafeMode) {
+          try {
+            await openMicrophone();
+          } catch (micErr) {
+            showError(`マイク起動エラー: ${micErr.message || micErr}`);
+          }
+        } else {
+          setStatus("connected", "通話中（高音質バイノーラル・ステレオ維持）");
+          updateTalkButtonUi();
+        }
         requestWakeLock();
         startSleepTimer();
       };
@@ -503,6 +648,7 @@
           const meta = msg.conversation_initiation_metadata_event;
           outputSampleRate = parseSampleRate(meta.agent_output_audio_format, 16000);
           inputSampleRate = parseSampleRate(meta.user_input_audio_format, 16000);
+          startSilenceKeepalive();
         } else if (type === "ping" && msg.ping_event) {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "pong", event_id: msg.ping_event.event_id }));
@@ -515,8 +661,8 @@
           appendCaption("agent", msg.agent_response_event.agent_response);
           if (state.mode === "per-turn") {
             state.perTurnSide = -state.perTurnSide;
-            state.targetX = state.perTurnSide * (0.28 + Math.random() * 0.14);
-            state.targetZ = -0.06 + (Math.random() - 0.5) * 0.16;
+            state.targetX = state.perTurnSide * (0.25 + Math.random() * 0.12);
+            state.targetZ = -0.04 + (Math.random() - 0.5) * 0.14;
           }
         } else if (type === "user_transcript" && msg.user_transcription_event) {
           appendCaption("user", msg.user_transcription_event.user_transcript);
@@ -524,7 +670,7 @@
       };
 
       ws.onerror = () => {
-        showError("ElevenLabs への接続に失敗しました。Agent ID と公開設定（Authentication）を確認してください。");
+        showError("ElevenLabs への接続に失敗しました。Agent ID と公開設定を確認してください。");
       };
 
       ws.onclose = (ev) => {
@@ -539,57 +685,13 @@
     }
   }
 
-  function startMicStreaming() {
-    if (!audioCtx || !micStream) return;
-    micSource = audioCtx.createMediaStreamSource(micStream);
-
-    // 4096 samples at 48kHz ≈ 85ms chunks — reliable on all iOS Safari versions
-    const bufferSize = 4096;
-    micProcessor = audioCtx.createScriptProcessor(bufferSize, 1, 1);
-
-    // Connect through silent gain so iOS Safari keeps processing without echoing mic to earphones
-    const silentSink = audioCtx.createGain();
-    silentSink.gain.value = 0.0;
-
-    micProcessor.onaudioprocess = (ev) => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      const inputData = ev.inputBuffer.getChannelData(0);
-      let pcm16;
-      if (state.micMuted) {
-        const outLen = Math.floor(inputData.length / (audioCtx.sampleRate / inputSampleRate));
-        pcm16 = new Int16Array(outLen);
-      } else {
-        pcm16 = downsampleToInt16(inputData, audioCtx.sampleRate, inputSampleRate);
-      }
-      ws.send(JSON.stringify({ user_audio_chunk: int16ToBase64(pcm16) }));
-    };
-
-    micSource.connect(micProcessor);
-    micProcessor.connect(silentSink);
-    silentSink.connect(audioCtx.destination);
-  }
-
   function disconnectCall() {
     clearSleepTimer();
     releaseWakeLock();
+    stopSilenceKeepalive();
     stopQueuedAgentAudio();
+    closeMicrophone();
 
-    if (micProcessor) {
-      try {
-        micProcessor.disconnect();
-      } catch (_) {}
-      micProcessor = null;
-    }
-    if (micSource) {
-      try {
-        micSource.disconnect();
-      } catch (_) {}
-      micSource = null;
-    }
-    if (micStream) {
-      micStream.getTracks().forEach((t) => t.stop());
-      micStream = null;
-    }
     if (ws) {
       try {
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
@@ -604,16 +706,16 @@
     callBtn.disabled = false;
     callBtn.textContent = "おやすみ通話を開始";
     callBtn.classList.remove("connected");
+    updateTalkButtonUi();
     setStatus("", "待機中（イヤホン推奨）");
   }
 
-  // --- Free Offline HRTF Binaural Test Sound (0 credits) ---
+  // --- Free Offline Binaural Test Sound (0 credits) ---
   function startBinauralTest() {
     showError("");
     const ctx = ensureAudioContext();
     ctx.resume();
 
-    // Soft breathy pink-noise + gentle warm harmonic pad to preview HRTF panning
     const sr = ctx.sampleRate;
     const buf = ctx.createBuffer(1, sr * 2, sr);
     const ch = buf.getChannelData(0);
@@ -623,9 +725,9 @@
       b0 = 0.997 * b0 + w * 0.029;
       b1 = 0.985 * b1 + w * 0.032;
       b2 = 0.950 * b2 + w * 0.048;
-      // Soft breathing LFO envelope
-      const breath = 0.55 + 0.45 * Math.sin((2 * Math.PI * i) / (sr * 2));
-      ch[i] = (b0 + b1 + b2) * 0.25 * breath;
+      // Whisper-like pulse envelope so L/R ear contrast is unmistakable
+      const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin((2 * Math.PI * i) / (sr * 1.4)), 2);
+      ch[i] = (b0 + b1 + b2) * 0.32 * pulse;
     }
 
     const noise = ctx.createBufferSource();
@@ -634,17 +736,17 @@
 
     const bandpass = ctx.createBiquadFilter();
     bandpass.type = "bandpass";
-    bandpass.frequency.value = 1400;
-    bandpass.Q.value = 0.7;
+    bandpass.frequency.value = 1800;
+    bandpass.Q.value = 0.6;
 
     const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.value = 280;
+    osc.type = "triangle";
+    osc.frequency.value = 290;
     const oscGain = ctx.createGain();
-    oscGain.gain.value = 0.04;
+    oscGain.gain.value = 0.05;
 
     const testGain = ctx.createGain();
-    testGain.gain.value = 0.65;
+    testGain.gain.value = 0.85;
 
     noise.connect(bandpass);
     bandpass.connect(testGain);
@@ -682,17 +784,17 @@
     state.mode = mode;
     presetButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
     if (mode === "left") {
-      state.targetX = -0.32;
-      state.targetZ = -0.04;
+      state.targetX = -0.28;
+      state.targetZ = -0.02;
     } else if (mode === "right") {
-      state.targetX = 0.32;
-      state.targetZ = -0.04;
+      state.targetX = 0.28;
+      state.targetZ = -0.02;
     } else if (mode === "center") {
       state.targetX = 0.0;
-      state.targetZ = -0.36;
+      state.targetZ = -0.34;
     } else if (mode === "behind") {
-      state.targetX = -0.26;
-      state.targetZ = 0.24;
+      state.targetX = -0.24;
+      state.targetZ = 0.26;
     }
   }
 
@@ -702,8 +804,8 @@
 
   function updateFromPointer(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const nx = ((clientX - rect.left) / rect.width) * 2 - 1; // -1..+1
-    const ny = ((clientY - rect.top) / rect.height) * 2 - 1; // -1 (top/front) .. +1 (bottom/back)
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
     const maxR = 1.15;
     let x = nx * maxR;
     let z = ny * maxR;
@@ -742,6 +844,23 @@
   });
 
   // --- Controls ---
+  stereoSafeToggle.addEventListener("change", async () => {
+    state.stereoSafeMode = stereoSafeToggle.checked;
+    if (state.connected) {
+      if (state.stereoSafeMode) {
+        closeMicrophone();
+      } else {
+        try {
+          await openMicrophone();
+        } catch (err) {
+          showError(`マイク起動エラー: ${err.message || err}`);
+        }
+      }
+    } else {
+      updateTalkButtonUi();
+    }
+  });
+
   callBtn.addEventListener("click", () => {
     if (state.connected || state.connecting) {
       disconnectCall();
@@ -750,10 +869,17 @@
     }
   });
 
-  muteBtn.addEventListener("click", () => {
-    state.micMuted = !state.micMuted;
-    muteBtn.textContent = state.micMuted ? "ミュート中" : "マイクON";
-    muteBtn.classList.toggle("muted", state.micMuted);
+  talkBtn.addEventListener("click", async () => {
+    if (!state.connected) return;
+    if (state.micActive) {
+      closeMicrophone();
+    } else {
+      try {
+        await openMicrophone();
+      } catch (err) {
+        showError(`マイク起動エラー: ${err.message || err}`);
+      }
+    }
   });
 
   testAudioBtn.addEventListener("click", () => {
@@ -776,6 +902,12 @@
     dimBtn.textContent = isDim ? "戻す" : "暗くする";
   });
 
+  binauralSlider.addEventListener("input", () => {
+    state.binauralDepth = parseInt(binauralSlider.value, 10) / 100;
+    binauralVal.textContent = `${binauralSlider.value}%`;
+    applySpatialToAudio();
+  });
+
   proximitySlider.addEventListener("input", () => {
     state.proximityAmount = parseInt(proximitySlider.value, 10) / 100;
     proximityVal.textContent = `${proximitySlider.value}%`;
@@ -794,6 +926,8 @@
     applySpatialToAudio();
   });
 
+  updateTalkButtonUi();
+
   // --- Animation & Spatial Update Loop ---
   function describePosition(x, z) {
     const side = Math.abs(x) < 0.08 ? "中央" : x < 0 ? "左耳側" : "右耳側";
@@ -807,26 +941,22 @@
     const dt = Math.min(0.1, (ts - lastFrameTs) / 1000);
     lastFrameTs = ts;
 
-    // Slow organic ear-to-ear drift around pillow when in drift mode
     if (state.mode === "drift") {
-      state.driftPhase += dt * 0.28; // ~22s full calm cycle
+      state.driftPhase += dt * 0.42; // Smooth ~15s full ear-to-ear arc
       state.targetX = Math.sin(state.driftPhase) * 0.42;
-      state.targetZ = -0.12 + Math.cos(state.driftPhase * 2) * 0.12;
+      state.targetZ = -0.06 + Math.cos(state.driftPhase * 2) * 0.10;
     }
 
-    // Smoothly glide position
-    const lerp = Math.min(1, dt * 4.5);
+    const lerp = Math.min(1, dt * 5.0);
     state.x += (state.targetX - state.x) * lerp;
     state.z += (state.targetZ - state.z) * lerp;
 
     applySpatialToAudio();
 
-    // Update labels
     const dist = Math.hypot(state.x, state.z);
     posLabel.textContent = `位置: ${describePosition(state.x, state.z)}`;
     distLabel.textContent = `距離: ${dist.toFixed(2)}m`;
 
-    // Measure live audio level for visual breathing orb
     let energy = 0;
     if (analyser && analyserBins) {
       analyser.getByteFrequencyData(analyserBins);
@@ -849,23 +979,20 @@
 
     ctx2d.clearRect(0, 0, w, h);
 
-    // Soft radial backdrop
     const bgGrad = ctx2d.createRadialGradient(cx, cy, 20, cx, cy, w * 0.5);
     bgGrad.addColorStop(0, "#14192b");
     bgGrad.addColorStop(1, "#090b12");
     ctx2d.fillStyle = bgGrad;
     ctx2d.fillRect(0, 0, w, h);
 
-    // Distance rings (0.35m ear-close, 0.7m, 1.05m)
     ctx2d.strokeStyle = "rgba(255, 255, 255, 0.06)";
     ctx2d.lineWidth = 2;
-    for (const rMeters of [0.35, 0.7, 1.05]) {
+    for (const rMeters of [0.32, 0.68, 1.05]) {
       ctx2d.beginPath();
       ctx2d.arc(cx, cy, rMeters * scale, 0, Math.PI * 2);
       ctx2d.stroke();
     }
 
-    // Crosshairs
     ctx2d.beginPath();
     ctx2d.moveTo(cx, 24);
     ctx2d.lineTo(cx, h - 24);
@@ -873,7 +1000,6 @@
     ctx2d.lineTo(w - 24, cy);
     ctx2d.stroke();
 
-    // L / R labels
     ctx2d.fillStyle = "rgba(180, 192, 224, 0.45)";
     ctx2d.font = "600 22px -apple-system, sans-serif";
     ctx2d.textAlign = "center";
@@ -883,23 +1009,20 @@
     ctx2d.fillText("前", cx, 36);
     ctx2d.fillText("後ろ", cx, h - 18);
 
-    // Listener head silhouette at center
+    // Listener head silhouette
     ctx2d.fillStyle = "#1b2136";
     ctx2d.strokeStyle = "rgba(139, 156, 246, 0.35)";
     ctx2d.lineWidth = 3;
-    // Nose indicator (pointing up / front)
     ctx2d.beginPath();
     ctx2d.moveTo(cx - 10, cy - 34);
     ctx2d.lineTo(cx, cy - 48);
     ctx2d.lineTo(cx + 10, cy - 34);
     ctx2d.closePath();
     ctx2d.fill();
-    // Ears
     ctx2d.beginPath();
     ctx2d.ellipse(cx - 38, cy, 8, 15, 0, 0, Math.PI * 2);
     ctx2d.ellipse(cx + 38, cy, 8, 15, 0, 0, Math.PI * 2);
     ctx2d.fill();
-    // Head circle
     ctx2d.beginPath();
     ctx2d.arc(cx, cy, 36, 0, Math.PI * 2);
     ctx2d.fill();
@@ -919,7 +1042,6 @@
     ctx2d.arc(ox, oy, pulse * 2.2, 0, Math.PI * 2);
     ctx2d.fill();
 
-    // Dashed line from head to voice
     ctx2d.save();
     ctx2d.setLineDash([6, 6]);
     ctx2d.strokeStyle = "rgba(154, 171, 255, 0.35)";
@@ -930,7 +1052,6 @@
     ctx2d.stroke();
     ctx2d.restore();
 
-    // Solid core orb
     ctx2d.fillStyle = state.connected ? "#b9c7ff" : "#8b9cf6";
     ctx2d.beginPath();
     ctx2d.arc(ox, oy, 18 + energy * 10, 0, Math.PI * 2);

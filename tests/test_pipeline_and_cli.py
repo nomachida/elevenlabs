@@ -229,7 +229,7 @@ def test_web_server_serves_binaural_app() -> None:
 
         r_js = httpx.get(f"http://127.0.0.1:{port}/app.js", timeout=5.0)
         assert r_js.status_code == 200
-        assert 'panningModel = "HRTF"' in r_js.text
+        assert "createChannelMerger(2)" in r_js.text
     finally:
         server.shutdown()
         server.server_close()

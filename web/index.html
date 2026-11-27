@@ -31,8 +31,8 @@
         <canvas id="spatialCanvas" width="620" height="620"></canvas>
       </div>
       <div class="coord-readout">
-        <span id="posLabel">位置: 左耳そば</span>
-        <span id="distLabel">距離: 0.30m</span>
+        <span id="posLabel">位置: 左耳側・真横</span>
+        <span id="distLabel">距離: 0.32m</span>
       </div>
       <div class="preset-grid">
         <button class="pill active" data-mode="left" type="button">左耳そば</button>
@@ -44,9 +44,20 @@
       </div>
     </section>
 
+    <section class="mode-banner">
+      <div class="mode-row">
+        <span class="mode-title">Bluetooth ステレオ維持（AirPods 推奨）</span>
+        <label class="switch">
+          <input id="stereoSafeToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc">ON にすると通常時はマイクを開かず A2DP ステレオを維持し、「話す」を押した時だけマイク入力します（Bluetooth のモノラル化防止）。</p>
+    </section>
+
     <section class="call-bar">
       <button id="callBtn" class="call-btn" type="button">おやすみ通話を開始</button>
-      <button id="muteBtn" class="mute-btn" type="button" title="自分のマイクを一時ミュート">マイクON</button>
+      <button id="talkBtn" class="mute-btn" type="button">話す (OFF)</button>
     </section>
 
     <section class="sub-actions">
@@ -55,11 +66,11 @@
     </section>
 
     <section id="captionBox" class="caption-box" aria-live="polite">
-      <div style="opacity: 0.65;">イヤホンを装着して「立体音響テスト（無料）」で左右の動きを確認してから通話を開始できます。</div>
+      <div style="opacity: 0.65;">まず「立体音響テスト（無料）」で左右の分離（L/R）を確認してください。AirPods 等では「ステレオを空間化」をオフにすると定位がくっきりします。</div>
     </section>
 
     <details class="settings">
-      <summary>詳細設定（Agent ID・音質・スリープタイマー）</summary>
+      <summary>詳細設定（Agent ID・バイノーラル強度・タイマー）</summary>
       <div class="settings-body">
         <div class="field">
           <div class="field-row">
@@ -91,26 +102,34 @@
 
         <div class="field">
           <div class="field-row">
-            <label for="proximitySlider">耳元の近接感（低域＋息の空気感）</label>
-            <span id="proximityVal">75%</span>
+            <label for="binauralSlider">バイノーラル分離強度（ILD・頭部陰影・ITD）</label>
+            <span id="binauralVal">90%</span>
           </div>
-          <input id="proximitySlider" type="range" min="0" max="100" value="75" />
+          <input id="binauralSlider" type="range" min="20" max="100" value="90" />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="proximitySlider">耳元の近接感（低域＋息の空気感）</label>
+            <span id="proximityVal">80%</span>
+          </div>
+          <input id="proximitySlider" type="range" min="0" max="100" value="80" />
         </div>
 
         <div class="field">
           <div class="field-row">
             <label for="reverbSlider">部屋のやわらかい響き（頭外定位）</label>
-            <span id="reverbVal">20%</span>
+            <span id="reverbVal">12%</span>
           </div>
-          <input id="reverbSlider" type="range" min="0" max="60" value="20" />
+          <input id="reverbSlider" type="range" min="0" max="50" value="12" />
         </div>
 
         <div class="field">
           <div class="field-row">
             <label for="volumeSlider">出力音量</label>
-            <span id="volumeVal">85%</span>
+            <span id="volumeVal">90%</span>
           </div>
-          <input id="volumeSlider" type="range" min="10" max="140" value="85" />
+          <input id="volumeSlider" type="range" min="10" max="140" value="90" />
         </div>
       </div>
     </details>
