@@ -486,47 +486,138 @@
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
-  // --- Native ElevenLabs ASMR Relaxation Director (breaths, sighs, vocal tags & long rhythmic onomatopoeia) ---
-  const ASMR_CUE_TEMPLATES = {
-    breath: {
-      short: "[演出指示] 言葉や質問は一切入れず、耳元で穏やかな寝息と吐息だけを出してください。例: `[sighs] ふぅ…… [exhales] すぅ……ん……`",
-      long: "[演出指示] 言葉や質問は一切入れず、耳元でゆっくり穏やかな寝息と吐息を三点リーダーで間を取りながら8〜12回ほどゆったり長く続けてください。例: `[sighs] ふぅ……すぅ…… [exhales] ふぅ……ん……すぅ……ふぅ……んん……すぅ……ふぅ……`",
-    },
-    koshi: {
-      short: "[演出指示] 会話や質問はせず、耳かきのリラックス系オノマトペだけを小さくゆっくり囁いてください。例: `[whispers] こしこし……こしょこしょ……ん……`",
-      long: "[演出指示] 会話や質問はせず、耳元で耳かき・くすぐり系のリラックスオノマトペ（こしこし、こしょこしょ、しこしこ）を三点リーダーで間を取りながら8〜12回ほどゆったり長く連続で囁いてください。例: `[whispers] こしこし……こしこし……こしょこしょ……ん……こしこし……しこしこ……こしょこしょ……ふぅ……こしこし……`",
-    },
-    sasu: {
-      short: "[演出指示] 会話や質問はせず、優しく撫でたりマッサージするリラックス系オノマトペだけを囁いてください。例: `[whispers] さすさす……ごしごし……ぽんぽん……`",
-      long: "[演出指示] 会話や質問はせず、耳元で優しく撫でる・マッサージするリラックスオノマトペ（さすさす、ごしごし、ぽんぽん、よしよし）を三点リーダーで間を取りながら8〜12回ほどゆったり長く連続で囁いてください。例: `[whispers] さすさす……さすさす……ごしごし……ふぅ……さすさす……ぽんぽん……よしよし……さすさす……`",
-    },
-    kiss: {
-      short: "[演出指示] 会話や質問はせず、耳元でやさしいキス音やちゅこちゅこ系の柔らかい音だけを小さく囁いてください。例: `[whispers] [kisses] ちゅ……ちゅこちゅこ……ん……`",
-      long: "[演出指示] 会話や質問はせず、耳元でやさしいキス音と柔らかいオノマトペ（ちゅ、ちゅこちゅこ、ん……）を三点リーダーで間を取りながら8〜10回ほどゆったり長く連続で囁いてください。例: `[whispers] [kisses] ちゅ……ん……ちゅこちゅこ……ちゅ…… [sighs] ふぅ……ちゅこちゅこ……ちゅ……ん……`",
-    },
-    hum: {
-      short: "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という音や小さな鼻歌・ハミングだけを囁いてください。例: `[shushes] しー…… [hums] んん〜……ふぅ……`",
-      long: "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という息音と優しい子守唄のようなハミング・鼻歌を三点リーダーで間を取りながらゆったり長め（10〜15秒ほど）に続けてください。例: `[shushes] しー……しー…… [hums] んん〜……ん〜……ふぅ…… [shushes] しー……ん〜……`",
-    },
-    yawn: {
-      short: "[演出指示] 会話や質問はせず、眠そうな小さなあくびや、くすっと優しい吐息まじりの笑い声だけを出してください。例: `[yawns] ふぁ…… [giggles] [whispers] んふ……`",
-      long: "[演出指示] 会話や質問はせず、眠そうな小さなあくび、くすっと優しい吐息まじりの笑い声、まどろむ寝息を三点リーダーで間を取りながらゆったり長めに続けてください。例: `[yawns] ふぁ……んん…… [giggles] [whispers] んふ……ふぅ……すぅ……ん……ふぅ……`",
-    },
+  // --- Native ElevenLabs ASMR Relaxation Director (19 rich non-repeating textures & onomatopoeia) ---
+  const ASMR_TEXTURE_POOLS = {
+    breath: [
+      {
+        theme: "耳元でゆっくり穏やかな寝息と温かい吐息（すぅ、ふぅ、はぁ、ん……）",
+        tags: "`[sighs]`, `[exhales]`",
+      },
+      {
+        theme: "眠りを誘うような深い呼吸のリズム（すぅー……ふぅー……、息の抜け感）",
+        tags: "`[exhales]`, `[softly]`",
+      },
+      {
+        theme: "うとうとまどろむ静かな寝息と小さな喉の音（すぅ……んん……ふぅ……）",
+        tags: "`[exhales]`, `[gulps]`",
+      },
+    ],
+    koshi: [
+      {
+        theme: "竹の耳かきで優しくかく音（こしこし、かりかり、ざくざく、こしょこしょ）",
+        tags: "`[whispers]`",
+      },
+      {
+        theme: "ふわふわの梵天や羽根で耳をくすぐる音（ふさふさ、さわさわ、ふわっ、こしょこしょ）",
+        tags: "`[whispers]`, `[softly]`",
+      },
+      {
+        theme: "柔らかい綿棒で耳の中をくるくる撫でる音（くるくる、しこしこ、こしこし、ぬりぬり）",
+        tags: "`[whispers]`",
+      },
+      {
+        theme: "繊細な耳元タッピングと乾いたかすれ音（かさかさ、しゃりしゃり、とんとん、さくさく）",
+        tags: "`[whispers]`",
+      },
+    ],
+    sasu: [
+      {
+        theme: "頭や頬を優しく撫でるリラックス音（さすさす、なでなで、よしよし、ふわっ）",
+        tags: "`[whispers]`, `[softly]`",
+      },
+      {
+        theme: "こめかみや首筋をゆっくりほぐす音（もみもみ、くるくる、ぎゅっ、すーっ）",
+        tags: "`[whispers]`, `[sighs]`",
+      },
+      {
+        theme: "背中を優しくさすって寝かしつける音（ごしごし、ぽんぽん、とんとん、さすさす）",
+        tags: "`[whispers]`",
+      },
+    ],
+    kiss: [
+      {
+        theme: "耳元でやさしいキス音と柔らかいリップ系オノマトペ（ちゅ、ちゅこちゅこ、ん……、ぴとっ）",
+        tags: "`[whispers]`, `[kisses]`",
+      },
+      {
+        theme: "耳元ではじける炭酸泡の心地よい音（しゅわしゅわ、ぷちぷち、ぱちぱち、ふわぁ）",
+        tags: "`[whispers]`",
+      },
+      {
+        theme: "温かいオイルやクリームを耳元になじませるしっとり音（とろっ、とろとろ、ぽたぽた、ぬりぬり）",
+        tags: "`[whispers]`, `[softly]`",
+      },
+    ],
+    hum: [
+      {
+        theme: "安心させる「しーっ」という静かな息音と小さなハミング（しー……、んん〜……）",
+        tags: "`[shushes]`, `[hums]`",
+      },
+      {
+        theme: "子守唄のようにゆったり途切れ途切れの鼻歌と吐息（ん〜……ふぅ……、らら……）",
+        tags: "`[hums]`, `[sighs]`",
+      },
+      {
+        theme: "夜の静けさや温もりを感じるごく短い単語と吐息（あったかい……、しずか……、ふわふわ……）",
+        tags: "`[whispers]`, `[exhales]`",
+      },
+    ],
+    yawn: [
+      {
+        theme: "眠そうな小さなあくびと力が抜ける吐息（ふぁ……、んん……、ふぅ……）",
+        tags: "`[yawns]`, `[sighs]`",
+      },
+      {
+        theme: "くすっと優しい小さな笑い声と耳元の柔らかい息遣い（ふふ……、んふ……、すぅ……）",
+        tags: "`[giggles]`, `[whispers]`",
+      },
+      {
+        theme: "隣で一緒に眠り落ちそうな穏やかなうとうと音（ん……、すぅ……、ふぅ……）",
+        tags: "`[softly]`, `[exhales]`",
+      },
+    ],
   };
 
-  function getAsmrCue(kind) {
-    const entry = ASMR_CUE_TEMPLATES[kind] || ASMR_CUE_TEMPLATES.breath;
-    return state.cueLength === "short" ? entry.short : entry.long;
+  const EAR_SPOTS = [
+    { label: "左耳のすぐそば", x: -0.26, z: -0.02 },
+    { label: "右耳のすぐそば", x: 0.26, z: -0.02 },
+    { label: "左耳の少しうしろ", x: -0.29, z: 0.08 },
+    { label: "右耳の少しうしろ", x: 0.29, z: 0.08 },
+    { label: "左耳にとても近い位置", x: -0.24, z: -0.05 },
+    { label: "右耳にとても近い位置", x: 0.24, z: -0.05 },
+  ];
+
+  // Build flat list of all 19 distinct (kind, variantIndex) entries for shuffle-bag rotation
+  const ALL_ASMR_ENTRIES = [];
+  for (const [kind, list] of Object.entries(ASMR_TEXTURE_POOLS)) {
+    list.forEach((_, idx) => ALL_ASMR_ENTRIES.push({ kind, idx }));
+  }
+  let shuffleDeck = [];
+  let earSpotIdx = 0;
+
+  function drawNextShuffledEntry() {
+    if (shuffleDeck.length === 0) {
+      shuffleDeck = ALL_ASMR_ENTRIES.slice();
+      for (let i = shuffleDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffleDeck[i], shuffleDeck[j]] = [shuffleDeck[j], shuffleDeck[i]];
+      }
+    }
+    return shuffleDeck.pop();
   }
 
-  const AUTO_STREAM_SCENES = [
-    { x: -0.26, z: -0.02, kind: "breath" },
-    { x: 0.26, z: -0.02, kind: "koshi" },
-    { x: -0.28, z: 0.06, kind: "sasu" },
-    { x: 0.28, z: 0.06, kind: "kiss" },
-    { x: -0.25, z: -0.04, kind: "hum" },
-    { x: 0.25, z: -0.04, kind: "yawn" },
-  ];
+  function buildAsmrCue(kind, variantIdx = null, earLabel = "耳元") {
+    const pool = ASMR_TEXTURE_POOLS[kind] || ASMR_TEXTURE_POOLS.breath;
+    const chosen = variantIdx !== null ? pool[variantIdx % pool.length] : pool[Math.floor(Math.random() * pool.length)];
+    const paceHint =
+      state.cueLength === "short"
+        ? "三点リーダーで間を取りながら2〜4回ほど短く囁いてください。"
+        : "三点リーダー（……）で間を取りながら8〜12回ほど、リズムや強弱に少し変化をつけてゆったり長く連続で囁いてください。";
+    return (
+      `[演出指示] ${earLabel}で、会話や質問は入れずに「${chosen.theme}」を自然に演じてください。` +
+      `使えるタグ: ${chosen.tags}。直前の発話と全く同じ語彙・並びを繰り返さず、独自の自然な表現に変えて、${paceHint}`
+    );
+  }
 
   function clearAutoStreamTimer() {
     if (autoStreamTimer) {
@@ -572,14 +663,11 @@
         return;
       }
 
-      let idx = Math.floor(Math.random() * AUTO_STREAM_SCENES.length);
-      if (idx === lastAutoPromptIdx) {
-        idx = (idx + 1) % AUTO_STREAM_SCENES.length;
-      }
-      lastAutoPromptIdx = idx;
-      const scene = AUTO_STREAM_SCENES[idx];
-
-      sendAsmrCue(getAsmrCue(scene.kind), { x: scene.x, z: scene.z });
+      const entry = drawNextShuffledEntry();
+      const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
+      earSpotIdx += 1;
+      const cue = buildAsmrCue(entry.kind, entry.idx, spot.label);
+      sendAsmrCue(cue, { x: spot.x, z: spot.z });
     }, delayMs);
   }
 
@@ -1166,8 +1254,8 @@
   cueButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const kind = btn.dataset.cue;
-      if (kind && ASMR_CUE_TEMPLATES[kind]) {
-        sendAsmrCue(getAsmrCue(kind));
+      if (kind && ASMR_TEXTURE_POOLS[kind]) {
+        sendAsmrCue(buildAsmrCue(kind, null, describePosition(state.x, state.z)));
       }
     });
   });
