@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <main class="app">
@@ -26,13 +26,25 @@
 
     <div id="errorBanner" class="error-banner" role="alert"></div>
 
+    <section class="voice-card" aria-label="声の切り替え">
+      <div class="voice-header">
+        <span class="mode-title">声の切り替え</span>
+        <span id="voiceActiveLabel" class="voice-badge">Agent標準</span>
+      </div>
+      <div class="voice-grid">
+        <button class="voice-pill active" data-voice="default" type="button">Agent標準</button>
+        <button class="voice-pill" data-voice="toru_v3" type="button">toru_v3</button>
+        <button class="voice-pill" data-voice="akari_v2" type="button">akari_v2</button>
+      </div>
+    </section>
+
     <section class="pad-card" aria-label="バイノーラル定位パッド">
       <div class="pad-wrap">
         <canvas id="spatialCanvas" width="620" height="620"></canvas>
       </div>
       <div class="coord-readout">
         <span id="posLabel">位置: 左耳側・真横</span>
-        <span id="distLabel">距離: 0.32m</span>
+        <span id="distLabel">距離: 0.28m</span>
       </div>
       <div class="preset-grid">
         <button class="pill active" data-mode="left" type="button">左耳そば</button>
@@ -46,18 +58,43 @@
 
     <section class="mode-banner">
       <div class="mode-row">
-        <span class="mode-title">Bluetooth ステレオ維持（AirPods 推奨）</span>
+        <span class="mode-title">ASMR 自動ささやき配信モード</span>
+        <label class="switch">
+          <input id="autoStreamToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc">無言のまま聴いているだけで、左右の耳元移動と連動しながら ASMR 配信風のささやきセリフを自動で続けます。</p>
+    </section>
+
+    <section class="mode-banner">
+      <div class="mode-row">
+        <span class="mode-title">ランダム ASMR マウスサウンド（無音時）</span>
+        <label class="switch">
+          <input id="asmrToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="asmr-quick-row">
+        <span id="asmrLastLabel" class="mode-desc">リップ・舌クリック・吐息・ささやき息・喉音を自動再生</span>
+        <button id="asmrPreviewBtn" class="mini-btn" type="button">1回試聴</button>
+      </div>
+    </section>
+
+    <section class="mode-banner">
+      <div class="mode-row">
+        <span class="mode-title">Bluetooth ステレオ維持（マイク自動OFF）</span>
         <label class="switch">
           <input id="stereoSafeToggle" type="checkbox" checked />
           <span class="slider"></span>
         </label>
       </div>
-      <p class="mode-desc">ON にすると通常時はマイクを開かず A2DP ステレオを維持し、「話す」を押した時だけマイク入力します（Bluetooth のモノラル化防止）。</p>
+      <p class="mode-desc">ON で通常時は A2DP ステレオを維持し、「話す」を押した時だけマイク入力します。</p>
     </section>
 
     <section class="call-bar">
       <button id="callBtn" class="call-btn" type="button">おやすみ通話を開始</button>
-      <button id="talkBtn" class="mute-btn" type="button">話す (OFF)</button>
+      <button id="talkBtn" class="mute-btn" type="button">話す (待機)</button>
     </section>
 
     <section class="sub-actions">
@@ -71,11 +108,11 @@
     </form>
 
     <section id="captionBox" class="caption-box" aria-live="polite">
-      <div style="opacity: 0.65;">まず「立体音響テスト（無料）」で左右の分離（L/R）を確認してください。AirPods 等では「ステレオを空間化」をオフにすると定位がくっきりします。</div>
+      <div style="opacity: 0.65;">まず「1回試聴」や「立体音響テスト（無料）」で左右の立体感とマウスサウンドを確認できます。</div>
     </section>
 
     <details class="settings">
-      <summary>詳細設定（Agent ID・バイノーラル強度・タイマー）</summary>
+      <summary>詳細設定（ID 設定・ASMR 音量/頻度・音質）</summary>
       <div class="settings-body">
         <div class="field">
           <div class="field-row">
@@ -89,7 +126,54 @@
             autocomplete="off"
             spellcheck="false"
           />
-          <p class="hint">URL に <code>?agent_id=agent_...</code> を付けて開くと自動入力され、端末内に保存されます（公開リポジトリに ID を残さず使えます）。</p>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="toruVoiceInput">toru_v3 の Voice ID</label>
+          </div>
+          <input
+            id="toruVoiceInput"
+            type="text"
+            value=""
+            placeholder="voice_id を入力（URL ?toru_voice=... でも自動保存）"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="akariVoiceInput">akari_v2 の Voice ID</label>
+          </div>
+          <input
+            id="akariVoiceInput"
+            type="text"
+            value=""
+            placeholder="voice_id を入力（URL ?akari_voice=... でも自動保存）"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="hint">声の切り替えを使うには ElevenLabs Agent 設定の <code>Security → Overrides → Voice</code> を ON にして Publish してください。</p>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="asmrFreqSelect">ASMR マウスサウンドの頻度</label>
+          </div>
+          <select id="asmrFreqSelect">
+            <option value="low">控えめ（8〜16秒ごと）</option>
+            <option value="mid" selected>ふつう（4〜10秒ごと）</option>
+            <option value="high">多め（2〜6秒ごと）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="asmrVolSlider">ASMR マウスサウンド音量</label>
+            <span id="asmrVolVal">55%</span>
+          </div>
+          <input id="asmrVolSlider" type="range" min="10" max="120" value="55" />
         </div>
 
         <div class="field">
@@ -131,7 +215,7 @@
 
         <div class="field">
           <div class="field-row">
-            <label for="volumeSlider">出力音量</label>
+            <label for="volumeSlider">全体出力音量</label>
             <span id="volumeVal">90%</span>
           </div>
           <input id="volumeSlider" type="range" min="10" max="140" value="90" />
@@ -140,6 +224,6 @@
     </details>
   </main>
 
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

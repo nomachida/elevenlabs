@@ -463,3 +463,68 @@ details.settings[open] summary::after {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* Voice Switcher */
+.voice-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.voice-badge {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.voice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.voice-pill {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.voice-pill.active {
+  color: #f4f6fc;
+  background: rgba(139, 156, 246, 0.22);
+  border-color: rgba(139, 156, 246, 0.65);
+}
+
+.asmr-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mini-btn {
+  background: var(--surface-2);
+  color: var(--accent);
+  border: 1px solid rgba(139, 156, 246, 0.4);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}

@@ -1,22 +1,17 @@
 /**
  * Binaural Sleep Agent — Near-Field ASMR Pseudo-Binaural Engine for ElevenLabs Agents.
  *
- * Key audio engineering improvements for iPhone Safari + AirPods / earphones:
- * 1. Explicit Near-Field Dual-Ear Binaural DSP:
- *    - Strong ear-close ILD (up to -24 dB separation when right beside one ear)
- *    - Far-ear Head-Shadow Low-Pass Filter (drops smoothly down to ~950 Hz on opposite ear)
- *    - Physical ITD fractional DelayNode (0..0.68 ms on lagging ear)
- *    - Front/back pinna warmth + distance-coupled Proximity EQ
- * 2. Bluetooth A2DP Stereo-Safe Mode (default ON):
- *    - Calling getUserMedia() on iOS forces Bluetooth earphones (AirPods) into 16kHz MONO HFP!
- *    - In Stereo-Safe Mode, the app streams software silence PCM while listening (keeping A2DP
- *      full-bandwidth stereo binaural intact!) and only opens the mic when "話す" is toggled ON.
+ * Features:
+ * 1. Voice switching (default / toru_v3 / akari_v2) via ElevenLabs conversation_config_override.tts.voice_id
+ * 2. Procedural Binaural ASMR Mouth Sound Synthesizer (6 varied sounds: lip smack, tongue click,
+ *    soft flutter mouth sounds, warm exhale sigh, airy whisper breath, soft swallow) routed through
+ *    the same real-time near-field dual-ear binaural DSP during quiet pauses.
+ * 3. Near-Field Dual-Ear Binaural DSP (ILD up to -24dB + far-ear head-shadow LP + ITD DelayNode + Proximity EQ)
+ * 4. iOS Bluetooth A2DP Stereo-Safe Mode using navigator.audioSession.type = "playback"
  */
 
 (() => {
   "use strict";
-
-  const DEFAULT_AGENT_ID = "";
 
   // DOM Elements
   const canvas = document.getElementById("spatialCanvas");
@@ -30,6 +25,13 @@
   const callBtn = document.getElementById("callBtn");
   const talkBtn = document.getElementById("talkBtn");
   const stereoSafeToggle = document.getElementById("stereoSafeToggle");
+  const autoStreamToggle = document.getElementById("autoStreamToggle");
+  const asmrToggle = document.getElementById("asmrToggle");
+  const asmrPreviewBtn = document.getElementById("asmrPreviewBtn");
+  const asmrLastLabel = document.getElementById("asmrLastLabel");
+  const asmrFreqSelect = document.getElementById("asmrFreqSelect");
+  const asmrVolSlider = document.getElementById("asmrVolSlider");
+  const asmrVolVal = document.getElementById("asmrVolVal");
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
   const textChatForm = document.getElementById("textChatForm");
@@ -37,6 +39,10 @@
   const captionBox = document.getElementById("captionBox");
   const dimBtn = document.getElementById("dimBtn");
   const agentIdInput = document.getElementById("agentIdInput");
+  const toruVoiceInput = document.getElementById("toruVoiceInput");
+  const akariVoiceInput = document.getElementById("akariVoiceInput");
+  const voiceActiveLabel = document.getElementById("voiceActiveLabel");
+  const voiceButtons = Array.from(document.querySelectorAll(".voice-pill"));
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
   const binauralSlider = document.getElementById("binauralSlider");
   const binauralVal = document.getElementById("binauralVal");
@@ -48,7 +54,7 @@
   const volumeVal = document.getElementById("volumeVal");
   const presetButtons = Array.from(document.querySelectorAll(".pill"));
 
-  // Spatial state (meters: x=right+, z=back+)
+  // Spatial & app state
   const state = {
     x: -0.28,
     z: -0.02,
@@ -64,6 +70,11 @@
     micActive: false,
     showCaptions: true,
     testRunning: false,
+    voicePreset: "default", // default | toru_v3 | akari_v2
+    autoStreamEnabled: true,
+    asmrEnabled: true,
+    asmrVolume: 0.55,
+    asmrFreq: "mid", // low | mid | high
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
@@ -90,12 +101,16 @@
   let analyser = null;
   let analyserBins = null;
 
-  // WebSocket & Mic streaming state
+  // WebSocket, Mic & Timers
   let ws = null;
   let micStream = null;
   let micSource = null;
   let micProcessor = null;
   let silentKeepaliveTimer = null;
+  let asmrTimer = null;
+  let autoStreamTimer = null;
+  let lastAutoPromptIdx = -1;
+  let lastAsmrKind = "";
   let outputSampleRate = 16000;
   let inputSampleRate = 16000;
   let nextPlayTime = 0;
@@ -105,22 +120,27 @@
   let sleepInterval = null;
   let sleepEndEpoch = 0;
 
-  // --- Initialization ---
+  // --- Initialization & URL/localStorage Persistence ---
   const urlParams = new URLSearchParams(window.location.search);
-  const queryAgentId = (urlParams.get("agent_id") || "").trim();
-  if (queryAgentId) {
-    localStorage.setItem("binaural_agent_id", queryAgentId);
-  }
-  const initialAgentId =
-    queryAgentId ||
-    localStorage.getItem("binaural_agent_id") ||
-    DEFAULT_AGENT_ID;
-  agentIdInput.value = initialAgentId;
 
-  agentIdInput.addEventListener("change", () => {
-    const val = agentIdInput.value.trim();
-    if (val) localStorage.setItem("binaural_agent_id", val);
-  });
+  function initStoredInput(inputEl, paramKey, storageKey) {
+    const fromUrl = (urlParams.get(paramKey) || "").trim();
+    if (fromUrl) localStorage.setItem(storageKey, fromUrl);
+    inputEl.value = fromUrl || localStorage.getItem(storageKey) || "";
+    inputEl.addEventListener("change", () => {
+      const val = inputEl.value.trim();
+      localStorage.setItem(storageKey, val);
+    });
+  }
+
+  initStoredInput(agentIdInput, "agent_id", "binaural_agent_id");
+  initStoredInput(toruVoiceInput, "toru_voice", "binaural_toru_voice_id");
+  initStoredInput(akariVoiceInput, "akari_voice", "binaural_akari_voice_id");
+
+  const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
+  if (["default", "toru_v3", "akari_v2"].includes(initialVoicePreset)) {
+    state.voicePreset = initialVoicePreset;
+  }
 
   function showError(msg) {
     if (!msg) {
@@ -135,6 +155,22 @@
   function setStatus(kind, text) {
     statusDot.className = "dot" + (kind ? ` ${kind}` : "");
     statusText.textContent = text;
+  }
+
+  function getSelectedVoiceId() {
+    if (state.voicePreset === "toru_v3") return toruVoiceInput.value.trim();
+    if (state.voicePreset === "akari_v2") return akariVoiceInput.value.trim();
+    return "";
+  }
+
+  function updateVoiceUi() {
+    voiceButtons.forEach((b) => b.classList.toggle("active", b.dataset.voice === state.voicePreset));
+    if (state.voicePreset === "default") {
+      voiceActiveLabel.textContent = "Agent標準";
+    } else {
+      const vid = getSelectedVoiceId();
+      voiceActiveLabel.textContent = vid ? `${state.voicePreset} 設定済` : `${state.voicePreset} (ID未入力)`;
+    }
   }
 
   function updateTalkButtonUi() {
@@ -170,6 +206,14 @@
   }
 
   // --- Near-Field Dual-Ear Binaural Engine ---
+  function setIosAudioSession(mode) {
+    try {
+      if (navigator.audioSession && "type" in navigator.audioSession) {
+        navigator.audioSession.type = mode;
+      }
+    } catch (_) {}
+  }
+
   function createBedroomImpulse(ctx, durationSec = 0.28) {
     const sr = ctx.sampleRate;
     const len = Math.floor(sr * durationSec);
@@ -186,17 +230,6 @@
       }
     }
     return buffer;
-  }
-
-  function setIosAudioSession(mode) {
-    // iOS Safari 16.4+ Audio Session API:
-    // "playback" keeps Bluetooth headphones in high-res Stereo A2DP;
-    // "play-and-record" allows mic input (forces HFP mono on Bluetooth).
-    try {
-      if (navigator.audioSession && "type" in navigator.audioSession) {
-        navigator.audioSession.type = mode;
-      }
-    } catch (_) {}
   }
 
   function ensureAudioContext() {
@@ -216,7 +249,6 @@
     inputBus = audioCtx.createGain();
     inputBus.gain.value = 1.0;
 
-    // Proximity EQ: warm lows (160Hz) + breathy whisper highs (6.5kHz) when close to ear
     lowShelf = audioCtx.createBiquadFilter();
     lowShelf.type = "lowshelf";
     lowShelf.frequency.value = 160;
@@ -227,7 +259,6 @@
     highShelf.frequency.value = 6500;
     highShelf.gain.value = 2.0;
 
-    // Dual-ear ITD (DelayNode) + Head-Shadow Lowpass + Near-Field ILD Gain
     delayL = audioCtx.createDelay(0.01);
     delayR = audioCtx.createDelay(0.01);
 
@@ -269,7 +300,6 @@
     analyser.fftSize = 256;
     analyserBins = new Uint8Array(analyser.frequencyBinCount);
 
-    // Wire Mono Input -> Proximity EQ -> Dual-Ear L/R Binaural Engine -> Stereo Merger
     inputBus.connect(lowShelf);
     lowShelf.connect(highShelf);
 
@@ -303,12 +333,11 @@
     const tc = immediate ? 0.005 : 0.05;
 
     const dist = Math.max(0.16, Math.hypot(state.x, state.z));
-    const sinAz = Math.max(-1, Math.min(1, state.x / dist)); // -1 (Left) .. +1 (Right)
+    const sinAz = Math.max(-1, Math.min(1, state.x / dist));
     const panMag = Math.abs(sinAz);
     const closeness = Math.max(0, Math.min(1, (0.95 - dist) / 0.78));
     const depth = state.binauralDepth;
 
-    // 1. Near-field ILD: up to -24 dB on opposite ear when whispering right next to near ear
     const maxAttenDb = (8.0 + 16.0 * closeness) * depth;
     const farGain = Math.pow(10, -(maxAttenDb * panMag) / 20);
     const distAtten = 1.0 / (0.68 + 0.55 * dist);
@@ -316,29 +345,23 @@
     let gL = distAtten;
     let gR = distAtten;
     if (sinAz <= 0) {
-      // Sound on Left -> Right ear attenuated
       gR = distAtten * farGain;
     } else {
-      // Sound on Right -> Left ear attenuated
       gL = distAtten * farGain;
     }
 
-    // 2. Physical ITD: up to 0.68ms delay on the lagging ear
     const itdSec = panMag * 0.00068 * depth;
     const dL = sinAz > 0 ? itdSec : 0.0;
     const dR = sinAz < 0 ? itdSec : 0.0;
 
-    // 3. Far-ear Head Shadow Low-Pass + Back-of-head pinna coloration
-    const backFactor = Math.max(0, Math.min(1, state.z / dist)); // 0 (front) .. 1 (behind)
-    const baseCutoff = 18000 - backFactor * 11500 * depth; // behind head rolls off softly to ~6.5kHz
+    const backFactor = Math.max(0, Math.min(1, state.z / dist));
+    const baseCutoff = 18000 - backFactor * 11500 * depth;
     const shadowStrength = panMag * (0.45 + 0.55 * closeness) * depth;
-    // Log-frequency glide from baseCutoff down to ~950 Hz on shadowed ear
     const farCutoff = Math.max(850, baseCutoff * Math.pow(950 / Math.max(baseCutoff, 1000), shadowStrength));
 
     const cutL = sinAz > 0 ? farCutoff : baseCutoff;
     const cutR = sinAz < 0 ? farCutoff : baseCutoff;
 
-    // 4. Distance-coupled Proximity EQ
     const lowBoost = closeness * 5.0 * state.proximityAmount;
     const highBoost = (closeness * 3.5 - (1 - closeness) * 1.5) * state.proximityAmount;
 
@@ -353,6 +376,356 @@
     highShelf.gain.setTargetAtTime(highBoost, now, 0.08);
     reverbSend.gain.setTargetAtTime(state.reverbAmount, now, 0.08);
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
+  }
+
+  // --- Procedural ASMR Mouth & Breath Sound Synthesizer (0 extra credits, full 48kHz binaural!) ---
+  function createPinkNoiseBuffer(ctx, durSec) {
+    const sr = ctx.sampleRate;
+    const len = Math.max(64, Math.floor(sr * durSec));
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      b3 = 0.850 * b3 + w * 0.095;
+      d[i] = (b0 + b1 + b2 + b3) * 0.45;
+    }
+    return buf;
+  }
+
+  function triggerLipPop(ctx, dest, startTime, gainScale = 1.0, pitchMul = 1.0) {
+    // 1. Resonant wet mouth-cavity pop (fast upward pitch chirp)
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    const fStart = (580 + Math.random() * 240) * pitchMul;
+    const fEnd = (1650 + Math.random() * 600) * pitchMul;
+    osc.frequency.setValueAtTime(fStart, startTime);
+    osc.frequency.exponentialRampToValueAtTime(fEnd, startTime + 0.018);
+
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(0.0001, startTime);
+    oscGain.gain.linearRampToValueAtTime(0.16 * gainScale, startTime + 0.004);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.024);
+
+    osc.connect(oscGain);
+    oscGain.connect(dest);
+    osc.start(startTime);
+    osc.stop(startTime + 0.028);
+
+    // 2. Crisp wet transient noise burst
+    const nBuf = createPinkNoiseBuffer(ctx, 0.045);
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = (2600 + Math.random() * 1400) * pitchMul;
+    bp.Q.value = 2.4;
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, startTime);
+    nGain.gain.linearRampToValueAtTime(0.28 * gainScale, startTime + 0.003);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.032);
+
+    nSrc.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(startTime);
+    nSrc.stop(startTime + 0.042);
+  }
+
+  function triggerTongueClick(ctx, dest, startTime, gainScale = 1.0) {
+    // Soft ASMR "tk-tk" double/triple palatal clicks
+    const count = 2 + (Math.random() < 0.45 ? 1 : 0);
+    let t = startTime;
+    for (let i = 0; i < count; i++) {
+      const nBuf = createPinkNoiseBuffer(ctx, 0.025);
+      const src = ctx.createBufferSource();
+      src.buffer = nBuf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 3100 + Math.random() * 1900;
+      bp.Q.value = 3.8;
+
+      const g = ctx.createGain();
+      const vel = (0.24 + Math.random() * 0.14) * gainScale;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      src.start(t);
+      src.stop(t + 0.022);
+
+      // Tiny resonant body click
+      const body = ctx.createOscillator();
+      body.type = "triangle";
+      body.frequency.setValueAtTime(1400 + Math.random() * 600, t);
+      body.frequency.exponentialRampToValueAtTime(480, t + 0.012);
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.linearRampToValueAtTime(0.09 * gainScale, t + 0.002);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+      body.connect(bg);
+      bg.connect(dest);
+      body.start(t);
+      body.stop(t + 0.018);
+
+      t += 0.095 + Math.random() * 0.075;
+    }
+  }
+
+  function triggerMouthFlutter(ctx, dest, startTime, gainScale = 1.0) {
+    // Gentle cluster of 3-5 soft ASMR wet mouth sounds (sk / chupa texture)
+    const count = 3 + Math.floor(Math.random() * 3);
+    let t = startTime;
+    for (let i = 0; i < count; i++) {
+      const env = Math.sin(((i + 0.5) / count) * Math.PI); // softer at edges
+      triggerLipPop(ctx, dest, t, gainScale * (0.45 + 0.45 * env), 0.85 + Math.random() * 0.45);
+      t += 0.065 + Math.random() * 0.065;
+    }
+  }
+
+  function triggerSoftExhale(ctx, dest, startTime, gainScale = 1.0) {
+    // Warm, close-ear vocal-tract shaped sigh/exhale (1.0 - 1.6s)
+    const dur = 1.05 + Math.random() * 0.55;
+    const src = ctx.createBufferSource();
+    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.1);
+
+    // Two parallel vocal-tract formants (F1 ~ 620Hz warm, F2 ~ 2050Hz breathy)
+    const f1 = ctx.createBiquadFilter();
+    f1.type = "bandpass";
+    f1.frequency.setValueAtTime(680, startTime);
+    f1.frequency.exponentialRampToValueAtTime(480, startTime + dur);
+    f1.Q.value = 1.8;
+
+    const f2 = ctx.createBiquadFilter();
+    f2.type = "bandpass";
+    f2.frequency.setValueAtTime(2200, startTime);
+    f2.frequency.exponentialRampToValueAtTime(1650, startTime + dur);
+    f2.Q.value = 1.5;
+
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.7;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.45;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.32 * gainScale, startTime + dur * 0.25);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    src.connect(f1);
+    src.connect(f2);
+    f1.connect(g1);
+    f2.connect(g2);
+    g1.connect(env);
+    g2.connect(env);
+    env.connect(dest);
+
+    src.start(startTime);
+    src.stop(startTime + dur + 0.05);
+  }
+
+  function triggerAiryWhisperBreath(ctx, dest, startTime, gainScale = 1.0) {
+    // Delicate high-frequency "suuu / shhh" airy whisper breeze beside the ear
+    const dur = 0.75 + Math.random() * 0.5;
+    const src = ctx.createBufferSource();
+    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.1);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(3400 + Math.random() * 1200, startTime);
+    bp.frequency.exponentialRampToValueAtTime(2400 + Math.random() * 600, startTime + dur);
+    bp.Q.value = 2.6;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.22 * gainScale, startTime + dur * 0.3);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(dest);
+
+    src.start(startTime);
+    src.stop(startTime + dur + 0.05);
+  }
+
+  function triggerSoftSwallow(ctx, dest, startTime, gainScale = 1.0) {
+    // Subtle two-stage organic throat/mouth swallow sound
+    const pulses = [
+      { offset: 0.0, freq: 420, dur: 0.065, amp: 0.14 },
+      { offset: 0.095, freq: 310, dur: 0.09, amp: 0.11 },
+    ];
+    for (const p of pulses) {
+      const t = startTime + p.offset;
+      const src = ctx.createBufferSource();
+      src.buffer = createPinkNoiseBuffer(ctx, p.dur + 0.03);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = "bandpass";
+      lp.frequency.setValueAtTime(p.freq * 1.3, t);
+      lp.frequency.exponentialRampToValueAtTime(p.freq * 0.75, t + p.dur);
+      lp.Q.value = 2.2;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(p.amp * gainScale, t + p.dur * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + p.dur);
+
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      src.start(t);
+      src.stop(t + p.dur + 0.02);
+    }
+  }
+
+  const ASMR_SOUNDS = [
+    { id: "lip_smack", label: "リップノイズ", fn: (c, d, t, g) => triggerLipPop(c, d, t, g) },
+    { id: "tongue_click", label: "タングクリック", fn: triggerTongueClick },
+    { id: "mouth_flutter", label: "小刻みマウス音", fn: triggerMouthFlutter },
+    { id: "soft_exhale", label: "耳元の吐息", fn: triggerSoftExhale },
+    { id: "whisper_breath", label: "ささやき息", fn: triggerAiryWhisperBreath },
+    { id: "soft_swallow", label: "ごくん（喉音）", fn: triggerSoftSwallow },
+  ];
+
+  function playRandomAsmrSound(force = false) {
+    if (!force && (!state.asmrEnabled || !state.connected || state.micActive)) return;
+    // Do not overlap loudly while the agent is actively speaking
+    if (!force && activeSources.length > 0) return;
+
+    const ctx = ensureAudioContext();
+    ctx.resume();
+
+    // Avoid playing the exact same sound twice in a row
+    const pool = ASMR_SOUNDS.filter((s) => s.id !== lastAsmrKind);
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    lastAsmrKind = picked.id;
+
+    // Subtle organic micro-shift around current position (2-3 cm)
+    if (state.mode !== "manual" && !state.isDragging) {
+      state.targetX = Math.max(-0.55, Math.min(0.55, state.targetX + (Math.random() - 0.5) * 0.05));
+    }
+
+    const now = ctx.currentTime + 0.02;
+    picked.fn(ctx, inputBus, now, state.asmrVolume);
+    asmrLastLabel.textContent = `直近: ${picked.label}（${describePosition(state.x, state.z)}）`;
+  }
+
+  function scheduleNextAsmrSound() {
+    clearAsmrTimer();
+    if (!state.asmrEnabled || !state.connected) return;
+
+    let minMs = 4200;
+    let maxMs = 10000;
+    if (state.asmrFreq === "low") {
+      minMs = 8000;
+      maxMs = 16000;
+    } else if (state.asmrFreq === "high") {
+      minMs = 2200;
+      maxMs = 5800;
+    }
+    const waitMs = minMs + Math.random() * (maxMs - minMs);
+    asmrTimer = setTimeout(() => {
+      playRandomAsmrSound(false);
+      scheduleNextAsmrSound();
+    }, waitMs);
+  }
+
+  function clearAsmrTimer() {
+    if (asmrTimer) {
+      clearTimeout(asmrTimer);
+      asmrTimer = null;
+    }
+  }
+
+  // --- Autonomous ASMR Whisper Stream Director (syncs ear positioning with whispered topics) ---
+  const AUTO_STREAM_SCENES = [
+    {
+      side: "left",
+      x: -0.27,
+      z: -0.02,
+      cue: "[演出指示] リスナーは目を閉じて静かに聴いています。左耳のすぐそばで、今夜の静かな空気や眠りにつく前のまったりした雑談を、質問せず1〜2文だけ小さく囁いてください。",
+    },
+    {
+      side: "right",
+      x: 0.27,
+      z: -0.02,
+      cue: "[演出指示] 右耳のすぐそばへそっと移動しました。リスナーの今日一日を優しく労わる言葉を、質問せず1〜2文だけ耳元で囁いてください。",
+    },
+    {
+      side: "left",
+      x: -0.30,
+      z: 0.08,
+      cue: "[演出指示] 左耳の少し後ろに寄り添っています。ASMR囁き配信のように、肩の力を抜いてゆっくり深呼吸したくなるような落ち着いた独り言を1〜2文だけ囁いてください。",
+    },
+    {
+      side: "right",
+      x: 0.30,
+      z: 0.08,
+      cue: "[演出指示] 右耳の少し後ろからそっと囁いています。雨音や夜の静けさ、あったかいお布団など心地よい情景を思い浮かべる独り言を1〜2文だけ囁いてください。",
+    },
+    {
+      side: "left",
+      x: -0.25,
+      z: -0.05,
+      cue: "[演出指示] 左耳にとても近い距離です。少し眠そうに、ゆるくて可愛い深夜トークや何気ない独り言を、相手へ質問せずに1〜2文だけ囁いてください。",
+    },
+    {
+      side: "right",
+      x: 0.25,
+      z: -0.05,
+      cue: "[演出指示] 右耳にとても近い距離です。耳元でそっと寄り添うように、安心感があってこのまま眠ってしまいそうな優しいフレーズを1〜2文だけ囁いてください。",
+    },
+  ];
+
+  function clearAutoStreamTimer() {
+    if (autoStreamTimer) {
+      clearTimeout(autoStreamTimer);
+      autoStreamTimer = null;
+    }
+  }
+
+  function scheduleNextAutoStreamTurn() {
+    clearAutoStreamTimer();
+    if (!state.autoStreamEnabled || !state.connected) return;
+
+    // Wait 9-16 seconds of quiet after the previous turn before starting the next whispered segment
+    const delayMs = 9000 + Math.random() * 7000;
+    autoStreamTimer = setTimeout(() => {
+      if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      // If agent is still playing audio or user is speaking, check again shortly
+      if (activeSources.length > 0 || state.micActive) {
+        scheduleNextAutoStreamTurn();
+        return;
+      }
+
+      // Pick a scene alternating/varying from the last one
+      let idx = Math.floor(Math.random() * AUTO_STREAM_SCENES.length);
+      if (idx === lastAutoPromptIdx) {
+        idx = (idx + 1) % AUTO_STREAM_SCENES.length;
+      }
+      lastAutoPromptIdx = idx;
+      const scene = AUTO_STREAM_SCENES[idx];
+
+      // Move binaural ear position smoothly to match the whispered scene (unless user pinned manual/fixed ear)
+      if (state.mode === "per-turn" || state.mode === "drift") {
+        state.targetX = scene.x;
+        state.targetZ = scene.z;
+      }
+
+      ws.send(JSON.stringify({ type: "user_message", text: scene.cue }));
+    }, delayMs);
   }
 
   // --- PCM Helpers ---
@@ -508,10 +881,10 @@
     }
   }
 
-  // --- Mic Open / Close (Critical for keeping AirPods in Stereo A2DP!) ---
+  // --- Mic Open / Close ---
   function startSilenceKeepalive() {
     stopSilenceKeepalive();
-    const samplesPerChunk = Math.floor(inputSampleRate * 0.1); // 100ms
+    const samplesPerChunk = Math.floor(inputSampleRate * 0.1);
     const silentB64 = int16ToBase64(new Int16Array(samplesPerChunk));
     silentKeepaliveTimer = setInterval(() => {
       if (ws && ws.readyState === WebSocket.OPEN && !state.micActive) {
@@ -589,10 +962,8 @@
       micStream.getTracks().forEach((t) => t.stop());
       micStream = null;
     }
-    // Kick iOS Safari AudioSession back to "playback" so Bluetooth returns to Stereo A2DP!
     setIosAudioSession("playback");
     if (wasActive && audioCtx && audioCtx.state === "running") {
-      // Brief suspend/resume forces WebKit to re-apply the A2DP playback route cleanly
       audioCtx.suspend().then(() => audioCtx && audioCtx.resume()).catch(() => {});
     }
     updateTalkButtonUi();
@@ -626,6 +997,12 @@
     }
     localStorage.setItem("binaural_agent_id", agentId);
 
+    const overrideVoiceId = getSelectedVoiceId();
+    if (state.voicePreset !== "default" && !overrideVoiceId) {
+      showError(`詳細設定で ${state.voicePreset} の Voice ID を入力するか、「Agent標準」を選んでください。`);
+      return;
+    }
+
     state.connecting = true;
     callBtn.disabled = true;
     setStatus("connecting", "接続中…");
@@ -638,6 +1015,20 @@
       ws = new WebSocket(wsUrl);
 
       ws.onopen = async () => {
+        // Send voice override immediately upon handshake if a specific voice preset is selected
+        if (overrideVoiceId) {
+          ws.send(
+            JSON.stringify({
+              type: "conversation_initiation_client_data",
+              conversation_config_override: {
+                tts: {
+                  voice_id: overrideVoiceId,
+                },
+              },
+            })
+          );
+        }
+
         state.connecting = false;
         state.connected = true;
         callBtn.disabled = false;
@@ -645,6 +1036,9 @@
         callBtn.classList.add("connected");
 
         startSilenceKeepalive();
+        scheduleNextAsmrSound();
+        scheduleNextAutoStreamTurn();
+
         if (!state.stereoSafeMode) {
           try {
             await openMicrophone();
@@ -652,7 +1046,7 @@
             showError(`マイク起動エラー: ${micErr.message || micErr}`);
           }
         } else {
-          setStatus("connected", "通話中（高音質バイノーラル・ステレオ維持）");
+          setStatus("connected", `通話中（${state.voicePreset}・ステレオ維持）`);
           updateTalkButtonUi();
         }
         requestWakeLock();
@@ -688,17 +1082,26 @@
             state.targetX = state.perTurnSide * (0.25 + Math.random() * 0.12);
             state.targetZ = -0.04 + (Math.random() - 0.5) * 0.14;
           }
+          scheduleNextAutoStreamTurn();
         } else if (type === "user_transcript" && msg.user_transcription_event) {
-          appendCaption("user", msg.user_transcription_event.user_transcript);
+          const txt = msg.user_transcription_event.user_transcript || "";
+          if (!txt.startsWith("[演出指示]")) {
+            appendCaption("user", txt);
+          }
+          clearAutoStreamTimer();
         }
       };
 
       ws.onerror = () => {
-        showError("ElevenLabs への接続に失敗しました。Agent ID と公開設定を確認してください。");
+        showError("ElevenLabs への接続に失敗しました。Agent ID と設定を確認してください。");
       };
 
       ws.onclose = (ev) => {
-        if (state.connecting) {
+        if (ev.code === 1008 || (ev.reason && ev.reason.toLowerCase().includes("override"))) {
+          showError(
+            "声の切り替えが拒否されました。ElevenLabs の Agent 設定画面で「Security → Enable overrides → Voice」を ON にして Publish してください。"
+          );
+        } else if (state.connecting) {
           showError(`接続できませんでした (code=${ev.code})。Agent が非公開（認証必須）になっていないか確認してください。`);
         }
         disconnectCall();
@@ -711,6 +1114,8 @@
 
   function disconnectCall() {
     clearSleepTimer();
+    clearAsmrTimer();
+    clearAutoStreamTimer();
     releaseWakeLock();
     stopSilenceKeepalive();
     stopQueuedAgentAudio();
@@ -749,7 +1154,6 @@
       b0 = 0.997 * b0 + w * 0.029;
       b1 = 0.985 * b1 + w * 0.032;
       b2 = 0.950 * b2 + w * 0.048;
-      // Whisper-like pulse envelope so L/R ear contrast is unmistakable
       const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin((2 * Math.PI * i) / (sr * 1.4)), 2);
       ch[i] = (b0 + b1 + b2) * 0.32 * pulse;
     }
@@ -868,6 +1272,58 @@
   });
 
   // --- Controls ---
+  voiceButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextPreset = btn.dataset.voice;
+      if (state.voicePreset === nextPreset) return;
+      state.voicePreset = nextPreset;
+      localStorage.setItem("binaural_voice_preset", nextPreset);
+      updateVoiceUi();
+      // If currently connected, seamlessly reconnect with the newly selected voice
+      if (state.connected) {
+        disconnectCall();
+        setTimeout(() => startCall(), 250);
+      }
+    });
+  });
+
+  toruVoiceInput.addEventListener("input", updateVoiceUi);
+  akariVoiceInput.addEventListener("input", updateVoiceUi);
+
+  asmrToggle.addEventListener("change", () => {
+    state.asmrEnabled = asmrToggle.checked;
+    if (state.asmrEnabled && state.connected) {
+      scheduleNextAsmrSound();
+    } else {
+      clearAsmrTimer();
+    }
+  });
+
+  autoStreamToggle.addEventListener("change", () => {
+    state.autoStreamEnabled = autoStreamToggle.checked;
+    if (state.autoStreamEnabled && state.connected) {
+      scheduleNextAutoStreamTurn();
+    } else {
+      clearAutoStreamTimer();
+    }
+  });
+
+  asmrPreviewBtn.addEventListener("click", () => {
+    playRandomAsmrSound(true);
+  });
+
+  asmrFreqSelect.addEventListener("change", () => {
+    state.asmrFreq = asmrFreqSelect.value;
+    if (state.asmrEnabled && state.connected) {
+      scheduleNextAsmrSound();
+    }
+  });
+
+  asmrVolSlider.addEventListener("input", () => {
+    state.asmrVolume = parseInt(asmrVolSlider.value, 10) / 100;
+    asmrVolVal.textContent = `${asmrVolSlider.value}%`;
+  });
+
   stereoSafeToggle.addEventListener("change", async () => {
     state.stereoSafeMode = stereoSafeToggle.checked;
     if (state.connected) {
@@ -963,6 +1419,7 @@
     applySpatialToAudio();
   });
 
+  updateVoiceUi();
   updateTalkButtonUi();
 
   // --- Animation & Spatial Update Loop ---
@@ -979,7 +1436,7 @@
     lastFrameTs = ts;
 
     if (state.mode === "drift") {
-      state.driftPhase += dt * 0.42; // Smooth ~15s full ear-to-ear arc
+      state.driftPhase += dt * 0.42;
       state.targetX = Math.sin(state.driftPhase) * 0.42;
       state.targetZ = -0.06 + Math.cos(state.driftPhase * 2) * 0.10;
     }
@@ -1065,7 +1522,6 @@
     ctx2d.fill();
     ctx2d.stroke();
 
-    // Voice orb
     const ox = cx + state.x * scale;
     const oy = cy + state.z * scale;
     const pulse = 26 + energy * 48;
