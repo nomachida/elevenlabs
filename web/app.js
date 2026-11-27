@@ -3,9 +3,8 @@
  *
  * Features:
  * 1. Voice switching (default / toru_v3 / akari_v2) via ElevenLabs conversation_config_override.tts.voice_id
- * 2. Procedural Binaural ASMR Mouth Sound Synthesizer (6 varied sounds: lip smack, tongue click,
- *    soft flutter mouth sounds, warm exhale sigh, airy whisper breath, soft swallow) routed through
- *    the same real-time near-field dual-ear binaural DSP during quiet pauses.
+ * 2. Native ElevenLabs ASMR Relaxation Director (breaths, sighs, kisses, yawns, hums, shushes,
+ *    and soothing Japanese ASMR onomatopoeia during silence, plus 1-tap ear-close cues)
  * 3. Near-Field Dual-Ear Binaural DSP (ILD up to -24dB + far-ear head-shadow LP + ITD DelayNode + Proximity EQ)
  * 4. iOS Bluetooth A2DP Stereo-Safe Mode using navigator.audioSession.type = "playback"
  */
@@ -26,12 +25,8 @@
   const talkBtn = document.getElementById("talkBtn");
   const stereoSafeToggle = document.getElementById("stereoSafeToggle");
   const autoStreamToggle = document.getElementById("autoStreamToggle");
-  const asmrToggle = document.getElementById("asmrToggle");
-  const asmrPreviewBtn = document.getElementById("asmrPreviewBtn");
-  const asmrLastLabel = document.getElementById("asmrLastLabel");
-  const asmrFreqSelect = document.getElementById("asmrFreqSelect");
-  const asmrVolSlider = document.getElementById("asmrVolSlider");
-  const asmrVolVal = document.getElementById("asmrVolVal");
+  const autoIntervalSelect = document.getElementById("autoIntervalSelect");
+  const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
   const textChatForm = document.getElementById("textChatForm");
@@ -79,9 +74,7 @@
     testRunning: false,
     voicePreset: "default", // default | toru_v3 | akari_v2
     autoStreamEnabled: true,
-    asmrEnabled: true,
-    asmrVolume: 0.55,
-    asmrFreq: "mid", // low | mid | high
+    autoInterval: "mid", // fast | mid | slow
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
@@ -114,10 +107,8 @@
   let micSource = null;
   let micProcessor = null;
   let silentKeepaliveTimer = null;
-  let asmrTimer = null;
   let autoStreamTimer = null;
   let lastAutoPromptIdx = -1;
-  let lastAsmrKind = "";
   let outputSampleRate = 16000;
   let inputSampleRate = 16000;
   let nextPlayTime = 0;
@@ -493,312 +484,38 @@
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
-  // --- Procedural ASMR Mouth & Breath Sound Synthesizer (0 extra credits, full 48kHz binaural!) ---
-  function createPinkNoiseBuffer(ctx, durSec) {
-    const sr = ctx.sampleRate;
-    const len = Math.max(64, Math.floor(sr * durSec));
-    const buf = ctx.createBuffer(1, len, sr);
-    const d = buf.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + w * 0.029;
-      b1 = 0.985 * b1 + w * 0.032;
-      b2 = 0.950 * b2 + w * 0.048;
-      b3 = 0.850 * b3 + w * 0.095;
-      d[i] = (b0 + b1 + b2 + b3) * 0.45;
-    }
-    return buf;
-  }
+  // --- Native ElevenLabs ASMR Relaxation Director (breaths, sighs, vocal tags & onomatopoeia) ---
+  const ASMR_CUE_BY_ID = {
+    breath:
+      "[演出指示] 言葉や質問は一切入れず、耳元でゆっくり穏やかな寝息と吐息だけを出してください。例: `[sighs] ふぅ…… [exhales] すぅ……ん……`",
+    koshi:
+      "[演出指示] 会話や質問はせず、耳かきのリラックス系オノマトペだけを小さくゆっくり囁いてください。例: `[whispers] こしこし……こしょこしょ……ん……`",
+    sasu:
+      "[演出指示] 会話や質問はせず、優しく撫でたりマッサージするリラックス系オノマトペだけを囁いてください。例: `[whispers] さすさす……ごしごし……ぽんぽん……`",
+    kiss:
+      "[演出指示] 会話や質問はせず、耳元でやさしいキス音やちゅこちゅこ系の柔らかい音だけを小さく囁いてください。例: `[whispers] [kisses] ちゅ……ちゅこちゅこ……ん……`",
+    hum:
+      "[演出指示] 会話や質問はせず、落ち着かせる「しーっ」という音や小さな鼻歌・ハミングだけを囁いてください。例: `[shushes] しー…… [hums] んん〜……ふぅ……`",
+    yawn:
+      "[演出指示] 会話や質問はせず、眠そうな小さなあくびや、くすっと優しい吐息まじりの笑い声だけを出してください。例: `[yawns] ふぁ…… [giggles] [whispers] んふ……`",
+  };
 
-  function triggerLipPop(ctx, dest, startTime, gainScale = 1.0, pitchMul = 1.0) {
-    // 1. Resonant wet mouth-cavity pop (fast upward pitch chirp)
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    const fStart = (580 + Math.random() * 240) * pitchMul;
-    const fEnd = (1650 + Math.random() * 600) * pitchMul;
-    osc.frequency.setValueAtTime(fStart, startTime);
-    osc.frequency.exponentialRampToValueAtTime(fEnd, startTime + 0.018);
-
-    const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(0.0001, startTime);
-    oscGain.gain.linearRampToValueAtTime(0.16 * gainScale, startTime + 0.004);
-    oscGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.024);
-
-    osc.connect(oscGain);
-    oscGain.connect(dest);
-    osc.start(startTime);
-    osc.stop(startTime + 0.028);
-
-    // 2. Crisp wet transient noise burst
-    const nBuf = createPinkNoiseBuffer(ctx, 0.045);
-    const nSrc = ctx.createBufferSource();
-    nSrc.buffer = nBuf;
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = (2600 + Math.random() * 1400) * pitchMul;
-    bp.Q.value = 2.4;
-
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.0001, startTime);
-    nGain.gain.linearRampToValueAtTime(0.28 * gainScale, startTime + 0.003);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.032);
-
-    nSrc.connect(bp);
-    bp.connect(nGain);
-    nGain.connect(dest);
-    nSrc.start(startTime);
-    nSrc.stop(startTime + 0.042);
-  }
-
-  function triggerTongueClick(ctx, dest, startTime, gainScale = 1.0) {
-    // Soft ASMR "tk-tk" double/triple palatal clicks
-    const count = 2 + (Math.random() < 0.45 ? 1 : 0);
-    let t = startTime;
-    for (let i = 0; i < count; i++) {
-      const nBuf = createPinkNoiseBuffer(ctx, 0.025);
-      const src = ctx.createBufferSource();
-      src.buffer = nBuf;
-
-      const bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = 3100 + Math.random() * 1900;
-      bp.Q.value = 3.8;
-
-      const g = ctx.createGain();
-      const vel = (0.24 + Math.random() * 0.14) * gainScale;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(vel, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
-
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(dest);
-      src.start(t);
-      src.stop(t + 0.022);
-
-      // Tiny resonant body click
-      const body = ctx.createOscillator();
-      body.type = "triangle";
-      body.frequency.setValueAtTime(1400 + Math.random() * 600, t);
-      body.frequency.exponentialRampToValueAtTime(480, t + 0.012);
-      const bg = ctx.createGain();
-      bg.gain.setValueAtTime(0.0001, t);
-      bg.gain.linearRampToValueAtTime(0.09 * gainScale, t + 0.002);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
-      body.connect(bg);
-      bg.connect(dest);
-      body.start(t);
-      body.stop(t + 0.018);
-
-      t += 0.095 + Math.random() * 0.075;
-    }
-  }
-
-  function triggerMouthFlutter(ctx, dest, startTime, gainScale = 1.0) {
-    // Gentle cluster of 3-5 soft ASMR wet mouth sounds (sk / chupa texture)
-    const count = 3 + Math.floor(Math.random() * 3);
-    let t = startTime;
-    for (let i = 0; i < count; i++) {
-      const env = Math.sin(((i + 0.5) / count) * Math.PI); // softer at edges
-      triggerLipPop(ctx, dest, t, gainScale * (0.45 + 0.45 * env), 0.85 + Math.random() * 0.45);
-      t += 0.065 + Math.random() * 0.065;
-    }
-  }
-
-  function triggerSoftExhale(ctx, dest, startTime, gainScale = 1.0) {
-    // Warm, close-ear vocal-tract shaped sigh/exhale (1.0 - 1.6s)
-    const dur = 1.05 + Math.random() * 0.55;
-    const src = ctx.createBufferSource();
-    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.1);
-
-    // Two parallel vocal-tract formants (F1 ~ 620Hz warm, F2 ~ 2050Hz breathy)
-    const f1 = ctx.createBiquadFilter();
-    f1.type = "bandpass";
-    f1.frequency.setValueAtTime(680, startTime);
-    f1.frequency.exponentialRampToValueAtTime(480, startTime + dur);
-    f1.Q.value = 1.8;
-
-    const f2 = ctx.createBiquadFilter();
-    f2.type = "bandpass";
-    f2.frequency.setValueAtTime(2200, startTime);
-    f2.frequency.exponentialRampToValueAtTime(1650, startTime + dur);
-    f2.Q.value = 1.5;
-
-    const g1 = ctx.createGain();
-    g1.gain.value = 0.7;
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.45;
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(0.32 * gainScale, startTime + dur * 0.25);
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-
-    src.connect(f1);
-    src.connect(f2);
-    f1.connect(g1);
-    f2.connect(g2);
-    g1.connect(env);
-    g2.connect(env);
-    env.connect(dest);
-
-    src.start(startTime);
-    src.stop(startTime + dur + 0.05);
-  }
-
-  function triggerAiryWhisperBreath(ctx, dest, startTime, gainScale = 1.0) {
-    // Delicate high-frequency "suuu / shhh" airy whisper breeze beside the ear
-    const dur = 0.75 + Math.random() * 0.5;
-    const src = ctx.createBufferSource();
-    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.1);
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.setValueAtTime(3400 + Math.random() * 1200, startTime);
-    bp.frequency.exponentialRampToValueAtTime(2400 + Math.random() * 600, startTime + dur);
-    bp.Q.value = 2.6;
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(0.22 * gainScale, startTime + dur * 0.3);
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-
-    src.connect(bp);
-    bp.connect(env);
-    env.connect(dest);
-
-    src.start(startTime);
-    src.stop(startTime + dur + 0.05);
-  }
-
-  function triggerSoftSwallow(ctx, dest, startTime, gainScale = 1.0) {
-    // Subtle two-stage organic throat/mouth swallow sound
-    const pulses = [
-      { offset: 0.0, freq: 420, dur: 0.065, amp: 0.14 },
-      { offset: 0.095, freq: 310, dur: 0.09, amp: 0.11 },
-    ];
-    for (const p of pulses) {
-      const t = startTime + p.offset;
-      const src = ctx.createBufferSource();
-      src.buffer = createPinkNoiseBuffer(ctx, p.dur + 0.03);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = "bandpass";
-      lp.frequency.setValueAtTime(p.freq * 1.3, t);
-      lp.frequency.exponentialRampToValueAtTime(p.freq * 0.75, t + p.dur);
-      lp.Q.value = 2.2;
-
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(p.amp * gainScale, t + p.dur * 0.35);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + p.dur);
-
-      src.connect(lp);
-      lp.connect(g);
-      g.connect(dest);
-      src.start(t);
-      src.stop(t + p.dur + 0.02);
-    }
-  }
-
-  const ASMR_SOUNDS = [
-    { id: "lip_smack", label: "リップノイズ", fn: (c, d, t, g) => triggerLipPop(c, d, t, g) },
-    { id: "tongue_click", label: "タングクリック", fn: triggerTongueClick },
-    { id: "mouth_flutter", label: "小刻みマウス音", fn: triggerMouthFlutter },
-    { id: "soft_exhale", label: "耳元の吐息", fn: triggerSoftExhale },
-    { id: "whisper_breath", label: "ささやき息", fn: triggerAiryWhisperBreath },
-    { id: "soft_swallow", label: "ごくん（喉音）", fn: triggerSoftSwallow },
-  ];
-
-  function playRandomAsmrSound(force = false) {
-    if (!force && (!state.asmrEnabled || !state.connected || state.micActive)) return;
-    // Do not overlap loudly while the agent is actively speaking
-    if (!force && activeSources.length > 0) return;
-
-    const ctx = ensureAudioContext();
-    ctx.resume();
-
-    // Avoid playing the exact same sound twice in a row
-    const pool = ASMR_SOUNDS.filter((s) => s.id !== lastAsmrKind);
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    lastAsmrKind = picked.id;
-
-    // Subtle organic micro-shift around current position (2-3 cm)
-    if (state.mode !== "manual" && !state.isDragging) {
-      state.targetX = Math.max(-0.55, Math.min(0.55, state.targetX + (Math.random() - 0.5) * 0.05));
-    }
-
-    const now = ctx.currentTime + 0.02;
-    picked.fn(ctx, inputBus, now, state.asmrVolume);
-    asmrLastLabel.textContent = `直近: ${picked.label}（${describePosition(state.x, state.z)}）`;
-  }
-
-  function scheduleNextAsmrSound() {
-    clearAsmrTimer();
-    if (!state.asmrEnabled || !state.connected) return;
-
-    let minMs = 4200;
-    let maxMs = 10000;
-    if (state.asmrFreq === "low") {
-      minMs = 8000;
-      maxMs = 16000;
-    } else if (state.asmrFreq === "high") {
-      minMs = 2200;
-      maxMs = 5800;
-    }
-    const waitMs = minMs + Math.random() * (maxMs - minMs);
-    asmrTimer = setTimeout(() => {
-      playRandomAsmrSound(false);
-      scheduleNextAsmrSound();
-    }, waitMs);
-  }
-
-  function clearAsmrTimer() {
-    if (asmrTimer) {
-      clearTimeout(asmrTimer);
-      asmrTimer = null;
-    }
-  }
-
-  // --- Autonomous ASMR Whisper Stream Director (syncs ear positioning with whispered topics) ---
   const AUTO_STREAM_SCENES = [
+    { x: -0.26, z: -0.02, cue: ASMR_CUE_BY_ID.breath },
+    { x: 0.26, z: -0.02, cue: ASMR_CUE_BY_ID.koshi },
+    { x: -0.28, z: 0.06, cue: ASMR_CUE_BY_ID.sasu },
+    { x: 0.28, z: 0.06, cue: ASMR_CUE_BY_ID.kiss },
+    { x: -0.25, z: -0.04, cue: ASMR_CUE_BY_ID.hum },
+    { x: 0.25, z: -0.04, cue: ASMR_CUE_BY_ID.yawn },
     {
-      side: "left",
       x: -0.27,
-      z: -0.02,
-      cue: "[演出指示] リスナーは目を閉じて静かに聴いています。左耳のすぐそばで、今夜の静かな空気や眠りにつく前のまったりした雑談を、質問せず1〜2文だけ小さく囁いてください。",
+      z: 0.02,
+      cue: "[演出指示] 言葉は入れず、耳元でリズミカルな柔らかいオノマトペ（しこしこ……こしこし……すぅ……）だけを囁いてください。",
     },
     {
-      side: "right",
       x: 0.27,
-      z: -0.02,
-      cue: "[演出指示] 右耳のすぐそばへそっと移動しました。リスナーの今日一日を優しく労わる言葉を、質問せず1〜2文だけ耳元で囁いてください。",
-    },
-    {
-      side: "left",
-      x: -0.30,
-      z: 0.08,
-      cue: "[演出指示] 左耳の少し後ろに寄り添っています。ASMR囁き配信のように、肩の力を抜いてゆっくり深呼吸したくなるような落ち着いた独り言を1〜2文だけ囁いてください。",
-    },
-    {
-      side: "right",
-      x: 0.30,
-      z: 0.08,
-      cue: "[演出指示] 右耳の少し後ろからそっと囁いています。雨音や夜の静けさ、あったかいお布団など心地よい情景を思い浮かべる独り言を1〜2文だけ囁いてください。",
-    },
-    {
-      side: "left",
-      x: -0.25,
-      z: -0.05,
-      cue: "[演出指示] 左耳にとても近い距離です。少し眠そうに、ゆるくて可愛い深夜トークや何気ない独り言を、相手へ質問せずに1〜2文だけ囁いてください。",
-    },
-    {
-      side: "right",
-      x: 0.25,
-      z: -0.05,
-      cue: "[演出指示] 右耳にとても近い距離です。耳元でそっと寄り添うように、安心感があってこのまま眠ってしまいそうな優しいフレーズを1〜2文だけ囁いてください。",
+      z: 0.02,
+      cue: "[演出指示] 言葉や質問は入れず、静かな寝息と小さな吐息（[exhales] すぅ……ふぅ…… [gulps] ん……）だけをゆっくり囁いてください。",
     },
   ];
 
@@ -809,23 +526,43 @@
     }
   }
 
+  function sendAsmrCue(cueText, optionalPos = null) {
+    if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
+      showError("先に「おやすみ通話を開始」を押してください。");
+      return;
+    }
+    if (optionalPos && (state.mode === "per-turn" || state.mode === "drift")) {
+      state.targetX = optionalPos.x;
+      state.targetZ = optionalPos.z;
+    }
+    clearAutoStreamTimer();
+    ws.send(JSON.stringify({ type: "user_message", text: cueText }));
+  }
+
   function scheduleNextAutoStreamTurn() {
     clearAutoStreamTimer();
     if (!state.autoStreamEnabled || !state.connected) return;
 
-    // Wait 9-16 seconds of quiet after the previous turn before starting the next whispered segment
-    const delayMs = 9000 + Math.random() * 7000;
+    let minMs = 8000;
+    let maxMs = 14000;
+    if (state.autoInterval === "fast") {
+      minMs = 5000;
+      maxMs = 9000;
+    } else if (state.autoInterval === "slow") {
+      minMs = 14000;
+      maxMs = 24000;
+    }
+
+    const delayMs = minMs + Math.random() * (maxMs - minMs);
     autoStreamTimer = setTimeout(() => {
       if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
         return;
       }
-      // If agent is still playing audio or user is speaking, check again shortly
       if (activeSources.length > 0 || state.micActive) {
         scheduleNextAutoStreamTurn();
         return;
       }
 
-      // Pick a scene alternating/varying from the last one
       let idx = Math.floor(Math.random() * AUTO_STREAM_SCENES.length);
       if (idx === lastAutoPromptIdx) {
         idx = (idx + 1) % AUTO_STREAM_SCENES.length;
@@ -833,13 +570,7 @@
       lastAutoPromptIdx = idx;
       const scene = AUTO_STREAM_SCENES[idx];
 
-      // Move binaural ear position smoothly to match the whispered scene (unless user pinned manual/fixed ear)
-      if (state.mode === "per-turn" || state.mode === "drift") {
-        state.targetX = scene.x;
-        state.targetZ = scene.z;
-      }
-
-      ws.send(JSON.stringify({ type: "user_message", text: scene.cue }));
+      sendAsmrCue(scene.cue, { x: scene.x, z: scene.z });
     }, delayMs);
   }
 
@@ -1151,7 +882,6 @@
         callBtn.classList.add("connected");
 
         startSilenceKeepalive();
-        scheduleNextAsmrSound();
         scheduleNextAutoStreamTurn();
 
         if (!state.stereoSafeMode) {
@@ -1229,7 +959,6 @@
 
   function disconnectCall() {
     clearSleepTimer();
-    clearAsmrTimer();
     clearAutoStreamTimer();
     releaseWakeLock();
     stopSilenceKeepalive();
@@ -1405,15 +1134,6 @@
   toruVoiceInput.addEventListener("input", updateVoiceUi);
   akariVoiceInput.addEventListener("input", updateVoiceUi);
 
-  asmrToggle.addEventListener("change", () => {
-    state.asmrEnabled = asmrToggle.checked;
-    if (state.asmrEnabled && state.connected) {
-      scheduleNextAsmrSound();
-    } else {
-      clearAsmrTimer();
-    }
-  });
-
   autoStreamToggle.addEventListener("change", () => {
     state.autoStreamEnabled = autoStreamToggle.checked;
     if (state.autoStreamEnabled && state.connected) {
@@ -1423,20 +1143,18 @@
     }
   });
 
-  asmrPreviewBtn.addEventListener("click", () => {
-    playRandomAsmrSound(true);
-  });
-
-  asmrFreqSelect.addEventListener("change", () => {
-    state.asmrFreq = asmrFreqSelect.value;
-    if (state.asmrEnabled && state.connected) {
-      scheduleNextAsmrSound();
+  autoIntervalSelect.addEventListener("change", () => {
+    state.autoInterval = autoIntervalSelect.value;
+    if (state.autoStreamEnabled && state.connected) {
+      scheduleNextAutoStreamTurn();
     }
   });
 
-  asmrVolSlider.addEventListener("input", () => {
-    state.asmrVolume = parseInt(asmrVolSlider.value, 10) / 100;
-    asmrVolVal.textContent = `${asmrVolSlider.value}%`;
+  cueButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cue = ASMR_CUE_BY_ID[btn.dataset.cue];
+      if (cue) sendAsmrCue(cue);
+    });
   });
 
   stereoSafeToggle.addEventListener("change", async () => {

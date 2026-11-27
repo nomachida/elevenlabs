@@ -613,3 +613,27 @@ details.settings[open] summary::after {
 .lock-btn {
   width: 100%;
 }
+
+.cue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cue-btn {
+  background: var(--surface-2);
+  color: #b7c2e2;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.2s ease;
+}
+
+.cue-btn:active {
+  transform: scale(0.96);
+  border-color: rgba(139, 156, 246, 0.7);
+}

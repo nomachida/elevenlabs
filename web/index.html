@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -84,26 +84,20 @@
 
     <section class="mode-banner">
       <div class="mode-row">
-        <span class="mode-title">ASMR 自動ささやき配信モード</span>
+        <span class="mode-title">無音時 ASMR 自動リラックス（寝息・吐息・オノマトペ）</span>
         <label class="switch">
           <input id="autoStreamToggle" type="checkbox" checked />
           <span class="slider"></span>
         </label>
       </div>
-      <p class="mode-desc">無言のまま聴いているだけで、左右の耳元移動と連動しながら ASMR 配信風のささやきセリフを自動で続けます。</p>
-    </section>
-
-    <section class="mode-banner">
-      <div class="mode-row">
-        <span class="mode-title">ランダム ASMR マウスサウンド（無音時）</span>
-        <label class="switch">
-          <input id="asmrToggle" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="asmr-quick-row">
-        <span id="asmrLastLabel" class="mode-desc">リップ・舌クリック・吐息・ささやき息・喉音を自動再生</span>
-        <button id="asmrPreviewBtn" class="mini-btn" type="button">1回試聴</button>
+      <p class="mode-desc">返答がない間は会話ではなく、ElevenLabs の声だけで吐息・寝息・キス音・耳元オノマトペをランダムに続けます。</p>
+      <div class="cue-grid" aria-label="耳元リクエスト">
+        <button class="cue-btn" data-cue="breath" type="button">吐息・寝息</button>
+        <button class="cue-btn" data-cue="koshi" type="button">こしこし</button>
+        <button class="cue-btn" data-cue="sasu" type="button">さすさす</button>
+        <button class="cue-btn" data-cue="kiss" type="button">キス音・ちゅ</button>
+        <button class="cue-btn" data-cue="hum" type="button">しー・鼻歌</button>
+        <button class="cue-btn" data-cue="yawn" type="button">あくび・ふふ</button>
       </div>
     </section>
 
@@ -134,11 +128,11 @@
     </form>
 
     <section id="captionBox" class="caption-box" aria-live="polite">
-      <div style="opacity: 0.65;">まず「1回試聴」や「立体音響テスト（無料）」で左右の立体感とマウスサウンドを確認できます。</div>
+      <div style="opacity: 0.65;">通話を開始すると、無言のあいだ自動で寝息・吐息・オノマトペを囁きます。上のリクエストボタンで今すぐ鳴らすこともできます。</div>
     </section>
 
     <details class="settings">
-      <summary>詳細設定（ID 設定・ASMR 音量/頻度・音質）</summary>
+      <summary>詳細設定（ID 設定・間隔・音質・タイマー）</summary>
       <div class="settings-body">
         <div class="field">
           <div class="field-row">
@@ -185,21 +179,13 @@
 
         <div class="field">
           <div class="field-row">
-            <label for="asmrFreqSelect">ASMR マウスサウンドの頻度</label>
+            <label for="autoIntervalSelect">無音時の自動リラックス間隔</label>
           </div>
-          <select id="asmrFreqSelect">
-            <option value="low">控えめ（8〜16秒ごと）</option>
-            <option value="mid" selected>ふつう（4〜10秒ごと）</option>
-            <option value="high">多め（2〜6秒ごと）</option>
+          <select id="autoIntervalSelect">
+            <option value="fast">短め（5〜9秒ごと）</option>
+            <option value="mid" selected>ふつう（8〜14秒ごと）</option>
+            <option value="slow">ゆったり（14〜24秒ごと）</option>
           </select>
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="asmrVolSlider">ASMR マウスサウンド音量</label>
-            <span id="asmrVolVal">55%</span>
-          </div>
-          <input id="asmrVolSlider" type="range" min="10" max="120" value="55" />
         </div>
 
         <div class="field">
@@ -250,6 +236,6 @@
     </details>
   </main>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
