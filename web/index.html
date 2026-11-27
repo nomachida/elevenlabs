@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -54,14 +54,16 @@
 
     <section class="voice-card" aria-label="声の切り替え">
       <div class="voice-header">
-        <span class="mode-title">声の切り替え</span>
+        <label class="mode-title" for="voiceSelect">声の切り替え</label>
         <span id="voiceActiveLabel" class="voice-badge">Agent標準</span>
       </div>
-      <div class="voice-grid">
-        <button class="voice-pill active" data-voice="default" type="button">Agent標準</button>
-        <button class="voice-pill" data-voice="toru_v3" type="button">toru_v3</button>
-        <button class="voice-pill" data-voice="akari_v2" type="button">akari_v2</button>
-      </div>
+      <select id="voiceSelect" class="voice-select">
+        <option value="default">Agent標準</option>
+        <option value="toru_v3">toru_v3 (仮: toru_v2)</option>
+        <option value="akari_v2">akari_v2</option>
+        <option value="natori_v1">natori_v1</option>
+        <option value="hochi_1">hochi_1</option>
+      </select>
     </section>
 
     <section class="pad-card" aria-label="バイノーラル定位パッド">
@@ -174,6 +176,34 @@
             autocomplete="off"
             spellcheck="false"
           />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="natoriVoiceInput">natori_v1 の Voice ID</label>
+          </div>
+          <input
+            id="natoriVoiceInput"
+            type="text"
+            value=""
+            placeholder="ロック解除後に自動入力されます"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="hochiVoiceInput">hochi_1 の Voice ID</label>
+          </div>
+          <input
+            id="hochiVoiceInput"
+            type="text"
+            value=""
+            placeholder="ロック解除後に自動入力されます"
+            autocomplete="off"
+            spellcheck="false"
+          />
           <p class="hint">声の切り替えを使うには ElevenLabs Agent 設定の <code>Security → Overrides → Voice</code> を ON にして Publish してください。</p>
         </div>
 
@@ -246,6 +276,6 @@
     </details>
   </main>
 
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

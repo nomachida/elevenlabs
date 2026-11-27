@@ -44,8 +44,10 @@
   const agentIdInput = document.getElementById("agentIdInput");
   const toruVoiceInput = document.getElementById("toruVoiceInput");
   const akariVoiceInput = document.getElementById("akariVoiceInput");
+  const natoriVoiceInput = document.getElementById("natoriVoiceInput");
+  const hochiVoiceInput = document.getElementById("hochiVoiceInput");
   const voiceActiveLabel = document.getElementById("voiceActiveLabel");
-  const voiceButtons = Array.from(document.querySelectorAll(".voice-pill"));
+  const voiceSelect = document.getElementById("voiceSelect");
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
   const binauralSlider = document.getElementById("binauralSlider");
   const binauralVal = document.getElementById("binauralVal");
@@ -125,11 +127,18 @@
   // they are decrypted client-side via Web Crypto (PBKDF2-SHA256 + AES-256-GCM).
   const ENCRYPTED_CONFIG = {
     iterations: 250000,
-    salt: "WOlyiGCkpgfk9H7MdULqRw==",
-    iv: "n78GcH5Xcnq/f1O/",
-    data: "wRqeL4a/tsYc+doEH9KzVb27ob6y0uIRbCTj2DTYpEuQjBkUcK4N/sZPVXCFh4U2kn433+nsQ9uwrhjHUNV1ngs/g4vcXoxQpmG2gm8z6lsQ8hd0cwY31gJNQOjbgXnYl7SORXcY4wxp3rVlFmqHMgNbADmkjYRw04ho096wzEtzxzd1jffUKPAA",
+    salt: "Q7HnNha92d9VJOUjWwOoig==",
+    iv: "ov036ivdvlO29bwP",
+    data: "Xn5HMar2zNReXAtBTD6XZII/Hqsr5yrFSWBR17CABUidpGHkSRBlaavEpD/seCmfUQ/RyEpI1PsMGRyl+9CTxPfe5/x+bEB82DMW07CXu16UeUhaHukBAUx5mbqQFb3dZy7Y/2hBH3Fclv7zcaSt+4pOFGXNK30ub1An1qdkuj1Y+HZW0mASyrgikV9Vm/iiJGNjXjfy2WquHf3U0YD4isMHlYVzxcfP7S6ZjL3z648YcA6MgP2qwdBWBBohNiyGt5aDcAQlU6zz5gq3y23ey088BA==",
   };
-  const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v1";
+  const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v2";
+  const VOICE_INPUTS = {
+    toru_v3: { el: toruVoiceInput, param: "toru_voice", storage: "binaural_toru_voice_id" },
+    akari_v2: { el: akariVoiceInput, param: "akari_voice", storage: "binaural_akari_voice_id" },
+    natori_v1: { el: natoriVoiceInput, param: "natori_voice", storage: "binaural_natori_voice_id" },
+    hochi_1: { el: hochiVoiceInput, param: "hochi_voice", storage: "binaural_hochi_voice_id" },
+  };
+  const VALID_VOICE_PRESETS = ["default", ...Object.keys(VOICE_INPUTS)];
   const urlParams = new URLSearchParams(window.location.search);
 
   function b64ToBytes(b64) {
@@ -173,12 +182,14 @@
 
   function applyDecryptedIds(cfg) {
     const fromUrlAgent = (urlParams.get("agent_id") || "").trim();
-    const fromUrlToru = (urlParams.get("toru_voice") || "").trim();
-    const fromUrlAkari = (urlParams.get("akari_voice") || "").trim();
-
     agentIdInput.value = fromUrlAgent || localStorage.getItem("binaural_agent_id") || cfg.agent_id || "";
-    toruVoiceInput.value = fromUrlToru || localStorage.getItem("binaural_toru_voice_id") || cfg.toru_voice || "";
-    akariVoiceInput.value = fromUrlAkari || localStorage.getItem("binaural_akari_voice_id") || cfg.akari_voice || "";
+
+    const voiceMap = cfg.voices || {};
+    for (const [key, meta] of Object.entries(VOICE_INPUTS)) {
+      const fromUrl = (urlParams.get(meta.param) || "").trim();
+      const fromCfg = voiceMap[key] || cfg[meta.param] || "";
+      meta.el.value = fromUrl || localStorage.getItem(meta.storage) || fromCfg;
+    }
     updateVoiceUi();
   }
 
@@ -196,22 +207,25 @@
     disconnectCall();
     stopBinauralTest();
     localStorage.removeItem(UNLOCK_STORAGE_KEY);
+    localStorage.removeItem("binaural_unlocked_cfg_v1");
     localStorage.removeItem("binaural_agent_id");
-    localStorage.removeItem("binaural_toru_voice_id");
-    localStorage.removeItem("binaural_akari_voice_id");
     agentIdInput.value = "";
-    toruVoiceInput.value = "";
-    akariVoiceInput.value = "";
+    for (const meta of Object.values(VOICE_INPUTS)) {
+      localStorage.removeItem(meta.storage);
+      meta.el.value = "";
+    }
     updateVoiceUi();
     lockOverlay.classList.remove("hidden");
     passcodeInput.focus();
   }
 
   agentIdInput.addEventListener("change", () => localStorage.setItem("binaural_agent_id", agentIdInput.value.trim()));
-  toruVoiceInput.addEventListener("change", () => localStorage.setItem("binaural_toru_voice_id", toruVoiceInput.value.trim()));
-  akariVoiceInput.addEventListener("change", () => localStorage.setItem("binaural_akari_voice_id", akariVoiceInput.value.trim()));
+  for (const meta of Object.values(VOICE_INPUTS)) {
+    meta.el.addEventListener("change", () => localStorage.setItem(meta.storage, meta.el.value.trim()));
+    meta.el.addEventListener("input", updateVoiceUi);
+  }
 
-  // Auto-unlock if this device previously unlocked
+  // Auto-unlock if this device previously unlocked v2
   try {
     const savedRaw = localStorage.getItem(UNLOCK_STORAGE_KEY);
     if (savedRaw) {
@@ -246,7 +260,7 @@
   lockBtn.addEventListener("click", lockApp);
 
   const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
-  if (["default", "toru_v3", "akari_v2"].includes(initialVoicePreset)) {
+  if (VALID_VOICE_PRESETS.includes(initialVoicePreset)) {
     state.voicePreset = initialVoicePreset;
   }
 
@@ -266,13 +280,12 @@
   }
 
   function getSelectedVoiceId() {
-    if (state.voicePreset === "toru_v3") return toruVoiceInput.value.trim();
-    if (state.voicePreset === "akari_v2") return akariVoiceInput.value.trim();
-    return "";
+    const meta = VOICE_INPUTS[state.voicePreset];
+    return meta ? meta.el.value.trim() : "";
   }
 
   function updateVoiceUi() {
-    voiceButtons.forEach((b) => b.classList.toggle("active", b.dataset.voice === state.voicePreset));
+    voiceSelect.value = state.voicePreset;
     if (state.voicePreset === "default") {
       voiceActiveLabel.textContent = "Agent標準";
     } else {
@@ -1213,23 +1226,18 @@
   });
 
   // --- Controls ---
-  voiceButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextPreset = btn.dataset.voice;
-      if (state.voicePreset === nextPreset) return;
-      state.voicePreset = nextPreset;
-      localStorage.setItem("binaural_voice_preset", nextPreset);
-      updateVoiceUi();
-      // If currently connected, seamlessly reconnect with the newly selected voice
-      if (state.connected) {
-        disconnectCall();
-        setTimeout(() => startCall(), 250);
-      }
-    });
+  voiceSelect.addEventListener("change", () => {
+    const nextPreset = voiceSelect.value;
+    if (state.voicePreset === nextPreset) return;
+    state.voicePreset = nextPreset;
+    localStorage.setItem("binaural_voice_preset", nextPreset);
+    updateVoiceUi();
+    // If currently connected, seamlessly reconnect with the newly selected voice
+    if (state.connected) {
+      disconnectCall();
+      setTimeout(() => startCall(), 250);
+    }
   });
-
-  toruVoiceInput.addEventListener("input", updateVoiceUi);
-  akariVoiceInput.addEventListener("input", updateVoiceUi);
 
   autoStreamToggle.addEventListener("change", () => {
     state.autoStreamEnabled = autoStreamToggle.checked;

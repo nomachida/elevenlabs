@@ -4,17 +4,27 @@
  * for web/app.js ENCRYPTED_CONFIG without storing plaintext IDs in git.
  *
  * Usage:
- *   node scripts/encrypt_config.mjs <passcode> <agent_id> <toru_voice_id> <akari_voice_id>
+ *   node scripts/encrypt_config.mjs <passcode> <agent_id> [name=voice_id ...]
+ * Example:
+ *   node scripts/encrypt_config.mjs 003300 agent_xxx toru_v3=AAA akari_v2=BBB natori_v1=CCC hochi_1=DDD
  */
 import crypto from "node:crypto";
 
-const [passcode, agent_id, toru_voice = "", akari_voice = ""] = process.argv.slice(2);
+const [passcode, agent_id, ...voiceArgs] = process.argv.slice(2);
 if (!passcode || !agent_id) {
-  console.error("Usage: node scripts/encrypt_config.mjs <passcode> <agent_id> [toru_voice_id] [akari_voice_id]");
+  console.error("Usage: node scripts/encrypt_config.mjs <passcode> <agent_id> [name=voice_id ...]");
   process.exit(1);
 }
 
-const payload = JSON.stringify({ agent_id, toru_voice, akari_voice });
+const voices = {};
+for (const entry of voiceArgs) {
+  const idx = entry.indexOf("=");
+  if (idx > 0) {
+    voices[entry.slice(0, idx)] = entry.slice(idx + 1);
+  }
+}
+
+const payload = JSON.stringify({ agent_id, voices });
 const salt = crypto.randomBytes(16);
 const iv = crypto.randomBytes(12);
 const iterations = 250000;
