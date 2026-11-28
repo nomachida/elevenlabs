@@ -1,41 +1,114 @@
 /**
- * Binaural Sleep Agent — Near-Field ASMR Pseudo-Binaural Engine for ElevenLabs Agents.
+ * YoruNe Lab — Binaural Sleep Agent (Integrated 2-Screen OLED UI + Hybrid Routines)
  *
  * Features:
- * 1. Voice switching (default / toru_v3 / akari_v2) via ElevenLabs conversation_config_override.tts.voice_id
- * 2. Native ElevenLabs ASMR Relaxation Director (breaths, sighs, kisses, yawns, hums, shushes,
- *    and soothing Japanese ASMR onomatopoeia during silence, plus 1-tap ear-close cues)
- * 3. Near-Field Dual-Ear Binaural DSP (ILD up to -24dB + far-ear head-shadow LP + ITD DelayNode + Proximity EQ)
- * 4. iOS Bluetooth A2DP Stereo-Safe Mode using navigator.audioSession.type = "playback"
+ * 1. YoruNe 2-Screen OLED Call UI (Profile Hub <-> Full-Bleed Call Screen with 60fps Spatial Aura,
+ *    GPU edge glows, portrait rim light, swipe-to-dismiss sheets, 1-tap sleep-dim wake guard, local avatar)
+ * 2. Always-Open Translucent In-Call Chat with 1-tap ★ Save directly into IndexedDB (0-credit reuse)
+ * 3. 3-Mode Hybrid Bedtime Routine Engine (saved_clips [0cr] / category_auto [0cr preferred] / ai_talk with auto-disconnect)
+ * 4. ElevenLabs Agents Voice Switching (default / toru_v3 / akari_v2 / natori_v1 / hochi_1 / rika_v1)
+ * 5. Near-Field Dual-Ear Binaural DSP + Bluetooth A2DP Stereo-Safe Mode + 45 ASMR Cues + AI-Only Take Capture + Token Monitor
  */
 
 (() => {
   "use strict";
 
-  // DOM Elements
+  // External browser modules
+  const DirectorLib = window.YoruNeAsmrDirector;
+  const RecorderLib = window.YoruNeClipRecorder;
+  const RoutinesLib = window.YoruNeWebRoutines;
+  const SpatialVisualLib = window.YoruNeSpatialVisual;
+  const AvatarStoreLib = window.YoruNeAvatarStore;
+
+  // --- DOM Elements ---
+  // Lock & Global
+  const lockOverlay = document.getElementById("lockOverlay");
+  const lockForm = document.getElementById("lockForm");
+  const passcodeInput = document.getElementById("passcodeInput");
+  const rememberDeviceCheck = document.getElementById("rememberDeviceCheck");
+  const lockError = document.getElementById("lockError");
+  const unlockBtn = document.getElementById("unlockBtn");
+  const lockBtn = document.getElementById("lockBtn");
+  const errorBanner = document.getElementById("errorBanner");
+  const edgeGlowL = document.getElementById("edgeGlowL");
+  const edgeGlowR = document.getElementById("edgeGlowR");
+
+  // Screen 1: Profile Hub
+  const profileView = document.getElementById("profileView");
+  const openTestTopBtn = document.getElementById("openTestTopBtn");
+  const profileAvatarTap = document.getElementById("profileAvatarTap");
+  const profilePortraitDefault = document.getElementById("profilePortraitDefault");
+  const profilePortraitImg = document.getElementById("profilePortraitImg");
+  const profileVoiceTitle = document.getElementById("profileVoiceTitle");
+  const profileStatusSub = document.getElementById("profileStatusSub");
+  const callBtn = document.getElementById("callBtn");
+  const openRoutineSheetBtn = document.getElementById("openRoutineSheetBtn");
+  const profileAsmrBtn = document.getElementById("profileAsmrBtn");
+  const openTestSheetBtn = document.getElementById("openTestSheetBtn");
+  const voiceSelect = document.getElementById("voiceSelect");
+  const voiceActiveLabel = document.getElementById("voiceActiveLabel");
+  const profileRoutineStartRow = document.getElementById("profileRoutineStartRow");
+  const profileRoutineName = document.getElementById("profileRoutineName");
+  const profileRoutineMeta = document.getElementById("profileRoutineMeta");
+  const profileClipsPickerBtn = document.getElementById("profileClipsPickerBtn");
+  const profileClipsStatus = document.getElementById("profileClipsStatus");
+  const profileUsageRow = document.getElementById("profileUsageRow");
+  const profileUsageLine = document.getElementById("profileUsageLine");
+  const testAudioBtn = document.getElementById("testAudioBtn");
+  const avatarFileInput = document.getElementById("avatarFileInput");
+  const quickFixedClipsInput = document.getElementById("quickFixedClipsInput");
+
+  // Screen 2: Call Screen
+  const callView = document.getElementById("callView");
+  const backToProfileBtn = document.getElementById("backToProfileBtn");
+  const callTopUsagePill = document.getElementById("callTopUsagePill");
+  const callTopUsageText = document.getElementById("callTopUsageText");
+  const dimToggleBtn = document.getElementById("dimToggleBtn");
+  const avatarRimLight = document.getElementById("avatarRimLight");
+  const portraitDefault = document.getElementById("portraitDefault");
+  const portraitImg = document.getElementById("portraitImg");
   const canvas = document.getElementById("spatialCanvas");
-  const ctx2d = canvas.getContext("2d");
-  const statusDot = document.getElementById("statusDot");
+  const callVoiceName = document.getElementById("callVoiceName");
+  const signalBars = document.getElementById("signalBars");
   const statusText = document.getElementById("statusText");
   const timerBadge = document.getElementById("timerBadge");
-  const errorBanner = document.getElementById("errorBanner");
-  const posLabel = document.getElementById("posLabel");
-  const distLabel = document.getElementById("distLabel");
-  const callBtn = document.getElementById("callBtn");
+  const inCallChatPanel = document.getElementById("inCallChatPanel");
+  const closeInCallChatBtn = document.getElementById("closeInCallChatBtn");
+  const captionBox = document.getElementById("captionBox");
+  const textChatForm = document.getElementById("textChatForm");
   const talkBtn = document.getElementById("talkBtn");
-  const stereoSafeToggle = document.getElementById("stereoSafeToggle");
-  const autoStreamToggle = document.getElementById("autoStreamToggle");
+  const textChatInput = document.getElementById("textChatInput");
+  const callStatusPill = document.getElementById("callStatusPill");
+  const posLabel = document.getElementById("posLabel");
   const contextMoodBadge = document.getElementById("contextMoodBadge");
+  const routineNextStepBtn = document.getElementById("routineNextStepBtn");
+  const activeCallDock = document.getElementById("activeCallDock");
+  const cyclePosBtn = document.getElementById("cyclePosBtn");
+  const cyclePosLabel = document.getElementById("cyclePosLabel");
+  const openAsmrSheetBtn = document.getElementById("openAsmrSheetBtn");
+  const toggleChatBtn = document.getElementById("toggleChatBtn");
+  const endCallBtn = document.getElementById("endCallBtn");
+  const endedCallDock = document.getElementById("endedCallDock");
+  const recallBtn = document.getElementById("recallBtn");
+  const endedBackBtn = document.getElementById("endedBackBtn");
+
+  // Sheet 1: Routines
+  const routineSheet = document.getElementById("routineSheet");
+  const routineList = document.getElementById("routineList");
+  const routineNameInput = document.getElementById("routineNameInput");
+  const routineBuilderSteps = document.getElementById("routineBuilderSteps");
+  const addRoutineStepBtn = document.getElementById("addRoutineStepBtn");
+  const saveRoutineBtn = document.getElementById("saveRoutineBtn");
+
+  // Sheet 2: ASMR / Ear-Close
+  const asmrSheet = document.getElementById("asmrSheet");
+  const presetButtons = Array.from(document.querySelectorAll(".pill"));
+  const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
+  const autoStreamToggle = document.getElementById("autoStreamToggle");
   const contextLinkToggle = document.getElementById("contextLinkToggle");
-  const clipUploadCategory = document.getElementById("clipUploadCategory");
-  const fixedClipsInput = document.getElementById("fixedClipsInput");
-  const fixedClipsSummary = document.getElementById("fixedClipsSummary");
-  const preferFixedClipsToggle = document.getElementById("preferFixedClipsToggle");
-  const fixedLoopBtn = document.getElementById("fixedLoopBtn");
-  const clearClipsBtn = document.getElementById("clearClipsBtn");
-  const autoIntervalSelect = document.getElementById("autoIntervalSelect");
-  const cueLengthSelect = document.getElementById("cueLengthSelect");
-  const airBridgeToggle = document.getElementById("airBridgeToggle");
+
+  // Sheet 3: Test / Capture / Tone / Details
+  const testSheet = document.getElementById("testSheet");
   const usageStateBadge = document.getElementById("usageStateBadge");
   const usageTokensTotal = document.getElementById("usageTokensTotal");
   const usageTokensSplit = document.getElementById("usageTokensSplit");
@@ -45,35 +118,7 @@
   const usageTurns = document.getElementById("usageTurns");
   const usageCostYen = document.getElementById("usageCostYen");
   const usageSavedClips = document.getElementById("usageSavedClips");
-  const captureSummaryBadge = document.getElementById("captureSummaryBadge");
-  const captureAiOnlyToggle = document.getElementById("captureAiOnlyToggle");
-  const exportCharSlugSelect = document.getElementById("exportCharSlugSelect");
-  const saveSelectedTakesBtn = document.getElementById("saveSelectedTakesBtn");
-  const downloadSelectedWavBtn = document.getElementById("downloadSelectedWavBtn");
-  const exportYoruNeBundleBtn = document.getElementById("exportYoruNeBundleBtn");
-  const capturedTakesList = document.getElementById("capturedTakesList");
-  const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
-  const testAudioBtn = document.getElementById("testAudioBtn");
-  const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
-  const textChatForm = document.getElementById("textChatForm");
-  const textChatInput = document.getElementById("textChatInput");
-  const captionBox = document.getElementById("captionBox");
-  const dimBtn = document.getElementById("dimBtn");
-  const lockBtn = document.getElementById("lockBtn");
-  const lockOverlay = document.getElementById("lockOverlay");
-  const lockForm = document.getElementById("lockForm");
-  const passcodeInput = document.getElementById("passcodeInput");
-  const rememberDeviceCheck = document.getElementById("rememberDeviceCheck");
-  const lockError = document.getElementById("lockError");
-  const unlockBtn = document.getElementById("unlockBtn");
-  const agentIdInput = document.getElementById("agentIdInput");
-  const toruVoiceInput = document.getElementById("toruVoiceInput");
-  const akariVoiceInput = document.getElementById("akariVoiceInput");
-  const natoriVoiceInput = document.getElementById("natoriVoiceInput");
-  const hochiVoiceInput = document.getElementById("hochiVoiceInput");
-  const rikaVoiceInput = document.getElementById("rikaVoiceInput");
-  const voiceActiveLabel = document.getElementById("voiceActiveLabel");
-  const voiceSelect = document.getElementById("voiceSelect");
+
   const toneAppliedBadge = document.getElementById("toneAppliedBadge");
   const tonePresetButtons = Array.from(document.querySelectorAll(".tone-pill"));
   const toneWhisperSlider = document.getElementById("toneWhisperSlider");
@@ -85,12 +130,26 @@
   const customToneInput = document.getElementById("customToneInput");
   const applyToneBtn = document.getElementById("applyToneBtn");
   const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
-  const ttsOverrideToggle = document.getElementById("ttsOverrideToggle");
-  const promptOverrideToggle = document.getElementById("promptOverrideToggle");
-  const ttsSpeedSlider = document.getElementById("ttsSpeedSlider");
-  const ttsSpeedVal = document.getElementById("ttsSpeedVal");
-  const ttsStabilitySlider = document.getElementById("ttsStabilitySlider");
-  const ttsStabilityVal = document.getElementById("ttsStabilityVal");
+
+  const captureSummaryBadge = document.getElementById("captureSummaryBadge");
+  const captureAiOnlyToggle = document.getElementById("captureAiOnlyToggle");
+  const exportCharSlugSelect = document.getElementById("exportCharSlugSelect");
+  const saveSelectedTakesBtn = document.getElementById("saveSelectedTakesBtn");
+  const downloadSelectedWavBtn = document.getElementById("downloadSelectedWavBtn");
+  const exportYoruNeBundleBtn = document.getElementById("exportYoruNeBundleBtn");
+  const capturedTakesList = document.getElementById("capturedTakesList");
+
+  const clipUploadCategory = document.getElementById("clipUploadCategory");
+  const fixedClipsInput = document.getElementById("fixedClipsInput");
+  const fixedClipsSummary = document.getElementById("fixedClipsSummary");
+  const preferFixedClipsToggle = document.getElementById("preferFixedClipsToggle");
+  const fixedLoopBtn = document.getElementById("fixedLoopBtn");
+  const clearClipsBtn = document.getElementById("clearClipsBtn");
+
+  const stereoSafeToggle = document.getElementById("stereoSafeToggle");
+  const airBridgeToggle = document.getElementById("airBridgeToggle");
+  const autoIntervalSelect = document.getElementById("autoIntervalSelect");
+  const cueLengthSelect = document.getElementById("cueLengthSelect");
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
   const binauralSlider = document.getElementById("binauralSlider");
   const binauralVal = document.getElementById("binauralVal");
@@ -100,10 +159,36 @@
   const reverbVal = document.getElementById("reverbVal");
   const volumeSlider = document.getElementById("volumeSlider");
   const volumeVal = document.getElementById("volumeVal");
-  const presetButtons = Array.from(document.querySelectorAll(".pill"));
+  const ttsOverrideToggle = document.getElementById("ttsOverrideToggle");
+  const promptOverrideToggle = document.getElementById("promptOverrideToggle");
+  const ttsSpeedSlider = document.getElementById("ttsSpeedSlider");
+  const ttsSpeedVal = document.getElementById("ttsSpeedVal");
+  const ttsStabilitySlider = document.getElementById("ttsStabilitySlider");
+  const ttsStabilityVal = document.getElementById("ttsStabilityVal");
+  const agentIdInput = document.getElementById("agentIdInput");
+  const toruVoiceInput = document.getElementById("toruVoiceInput");
+  const akariVoiceInput = document.getElementById("akariVoiceInput");
+  const natoriVoiceInput = document.getElementById("natoriVoiceInput");
+  const hochiVoiceInput = document.getElementById("hochiVoiceInput");
+  const rikaVoiceInput = document.getElementById("rikaVoiceInput");
+  const sheetUploadAvatarBtn = document.getElementById("sheetUploadAvatarBtn");
+  const sheetResetAvatarBtn = document.getElementById("sheetResetAvatarBtn");
+
+  // Voice display & accent metadata
+  const VOICE_META = {
+    default: { label: "Agent標準", accent: "#9b87f5" },
+    toru_v3: { label: "toru_v3", accent: "#7aa6f5" },
+    akari_v2: { label: "akari_v2", accent: "#f09bb4" },
+    natori_v1: { label: "natori_v1", accent: "#82c7b8" },
+    hochi_1: { label: "hochi_1", accent: "#e6b88a" },
+    rika_v1: { label: "rika_v1（しずく検証）", accent: "#b594f6" },
+  };
 
   // Spatial & app state
   const state = {
+    screen: "profile", // profile | call
+    chatOpen: false,
+    accentHex: "#9b87f5",
     x: -0.28,
     z: -0.02,
     targetX: -0.28,
@@ -116,13 +201,12 @@
     connecting: false,
     stereoSafeMode: true,
     micActive: false,
-    showCaptions: true,
     testRunning: false,
-    voicePreset: "default", // default | toru_v3 | akari_v2
+    voicePreset: "default",
     tonePreset: "default",
-    toneWhisper: 50, // 0 (whisper) -> 100 (clear)
-    toneTempo: 40, // 0 (very slow) -> 100 (brisk)
-    toneWarmth: 60, // 0 (cool) -> 100 (sweet/intimate)
+    toneWhisper: 50,
+    toneTempo: 40,
+    toneWarmth: 60,
     customToneNote: "",
     toneForcePerMsg: true,
     ttsOverrideEnabled: false,
@@ -133,15 +217,24 @@
     contextLinked: true,
     preferFixedClips: true,
     fixedLoopRunning: false,
-    autoInterval: "seamless", // seamless | relaxed | slow
-    cueLength: "sparse", // sparse | balanced | dense
+    autoInterval: "seamless",
+    cueLength: "sparse",
     airBridgeEnabled: true,
     captureAiOnly: true,
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
     masterVolume: 0.90,
+    reducedMotion: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
+
+  // Remember what kind of session to restart on "もう一度かける"
+  let lastSessionLaunch = { type: "call", routine: null };
+
+  // Spatial 60fps Aura Renderer
+  const spatialRenderer = SpatialVisualLib
+    ? new SpatialVisualLib.SpatialAuraRenderer(canvas, edgeGlowL, edgeGlowR, avatarRimLight)
+    : null;
 
   // Web Audio Dual-Ear Binaural Graph nodes
   let audioCtx = null;
@@ -170,7 +263,6 @@
   let micProcessor = null;
   let silentKeepaliveTimer = null;
   let autoStreamTimer = null;
-  let lastAutoPromptIdx = -1;
   let outputSampleRate = 16000;
   let inputSampleRate = 16000;
   let nextPlayTime = 0;
@@ -183,8 +275,284 @@
   let usageTicker = null;
   let awaitingTurnResponse = false;
   let toneSyncTimer = null;
+  let wakeLock = null;
+  let sleepInterval = null;
+  let sleepEndEpoch = 0;
+  let autoDimTimer = null;
+  let suppressClickUntil = 0;
+  let errorBannerTimer = null;
 
-  // --- Conversation Tone & Speaking Style Customizer (Live contextual_update + Optional TTS Overrides) ---
+  // Hybrid Routine Runtime State
+  const routineState = {
+    active: false,
+    routine: null,
+    stepIndex: -1,
+    elapsedSec: 0,
+    ticker: null,
+    clipCursor: 0,
+    loopTimer: null,
+  };
+
+  // --- Theme Accent & Local Avatar Store ---
+  function applyThemeAccent(hex, softOverride = null) {
+    const cleanHex = hex || "#9b87f5";
+    state.accentHex = cleanHex;
+    const rgb = SpatialVisualLib ? SpatialVisualLib.hexToRgb(cleanHex) : { r: 155, g: 135, b: 245 };
+    const root = document.documentElement;
+    root.style.setProperty("--accent", cleanHex);
+    root.style.setProperty("--accent-r", String(rgb.r));
+    root.style.setProperty("--accent-g", String(rgb.g));
+    root.style.setProperty("--accent-b", String(rgb.b));
+    root.style.setProperty("--accent-soft", softOverride || `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.34)`);
+  }
+
+  function avatarStorageKey() {
+    return `lab_${state.voicePreset}`;
+  }
+
+  async function syncAvatarForCurrentVoice() {
+    const meta = VOICE_META[state.voicePreset] || VOICE_META.default;
+    let custom = null;
+    if (AvatarStoreLib) {
+      custom = (await AvatarStoreLib.getCustomAvatar(avatarStorageKey())) || (await AvatarStoreLib.getCustomAvatar("lab_default"));
+    }
+    const imgs = [profilePortraitImg, portraitImg];
+    const defaults = [profilePortraitDefault, portraitDefault];
+    if (custom && custom.dataUrl) {
+      imgs.forEach((img) => {
+        if (!img) return;
+        img.src = custom.dataUrl;
+        img.classList.remove("hidden");
+      });
+      defaults.forEach((d) => d && d.classList.add("hidden"));
+      applyThemeAccent(custom.accent || meta.accent, custom.accentSoft || null);
+    } else {
+      imgs.forEach((img) => {
+        if (!img) return;
+        img.removeAttribute("src");
+        img.classList.add("hidden");
+      });
+      defaults.forEach((d) => d && d.classList.remove("hidden"));
+      applyThemeAccent(meta.accent);
+    }
+  }
+
+  // --- Screen Navigation & View Transitions ---
+  function showScreen(target) {
+    if (state.screen === target) return;
+    const apply = () => {
+      state.screen = target;
+      const isCall = target === "call";
+      document.body.classList.toggle("view-call", isCall);
+      document.body.classList.toggle("view-profile", !isCall);
+      profileView.classList.toggle("hidden", isCall);
+      callView.classList.toggle("hidden", !isCall);
+      if (!isCall) {
+        setSleepDim(false);
+        setInCallChatOpen(false);
+      }
+    };
+    if (document.startViewTransition && !state.reducedMotion) {
+      try {
+        const vt = document.startViewTransition(apply);
+        vt.finished.then(() => {
+          if (spatialRenderer && state.screen === "call") spatialRenderer.syncCanvasSize();
+        }).catch(() => {});
+        return;
+      } catch (_) {}
+    }
+    apply();
+    if (spatialRenderer && state.screen === "call") {
+      requestAnimationFrame(() => spatialRenderer.syncCanvasSize());
+    }
+  }
+
+  function setCallUiState(phase) {
+    const isEnded = phase === "ended";
+    callView.classList.toggle("state-ended", isEnded);
+    activeCallDock.classList.toggle("hidden", isEnded);
+    endedCallDock.classList.toggle("hidden", !isEnded);
+    signalBars.classList.toggle("hidden", phase !== "active");
+    if (isEnded) {
+      setSleepDim(false);
+      routineNextStepBtn.classList.add("hidden");
+    }
+  }
+
+  function setInCallChatOpen(open) {
+    state.chatOpen = Boolean(open);
+    callView.classList.toggle("chat-open", state.chatOpen);
+    inCallChatPanel.classList.toggle("hidden", !state.chatOpen);
+    toggleChatBtn.classList.toggle("active", state.chatOpen);
+    if (state.chatOpen) {
+      setSleepDim(false);
+      captionBox.scrollTop = captionBox.scrollHeight;
+    } else {
+      resetAutoDimTimer();
+    }
+    if (spatialRenderer && state.screen === "call") {
+      setTimeout(() => spatialRenderer.syncCanvasSize(), 300);
+    }
+  }
+
+  // --- Sleep-Dim & 1-Tap Wake Guard ---
+  function isSessionActive() {
+    return state.connected || state.connecting || routineState.active || state.fixedLoopRunning || state.testRunning;
+  }
+
+  function isAnySheetOpen() {
+    return [routineSheet, asmrSheet, testSheet].some((s) => s && !s.classList.contains("hidden"));
+  }
+
+  function setSleepDim(enabled) {
+    const on = Boolean(enabled) && state.screen === "call" && !callView.classList.contains("state-ended");
+    document.body.classList.toggle("sleep-dim", on);
+    if (dimToggleBtn) dimToggleBtn.classList.toggle("active", on);
+    if (on && autoDimTimer) {
+      clearTimeout(autoDimTimer);
+      autoDimTimer = null;
+    }
+  }
+
+  function resetAutoDimTimer() {
+    if (autoDimTimer) {
+      clearTimeout(autoDimTimer);
+      autoDimTimer = null;
+    }
+    if (
+      state.screen === "call" &&
+      isSessionActive() &&
+      !state.chatOpen &&
+      !isAnySheetOpen() &&
+      !document.body.classList.contains("sleep-dim")
+    ) {
+      autoDimTimer = setTimeout(() => {
+        if (state.screen === "call" && isSessionActive() && !state.chatOpen && !isAnySheetOpen()) {
+          setSleepDim(true);
+        }
+      }, 30000);
+    }
+  }
+
+  // Capture-phase 1-tap wake guard: waking from sleep-dim NEVER fires buttons underneath
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (document.body.classList.contains("sleep-dim")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setSleepDim(false);
+        suppressClickUntil = Date.now() + 380;
+        resetAutoDimTimer();
+        return;
+      }
+      resetAutoDimTimer();
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+
+  // iOS Safari keyboard lift for in-call chat
+  if (window.visualViewport) {
+    const syncKb = () => {
+      const offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+      document.documentElement.style.setProperty("--kb-offset", `${Math.round(offset)}px`);
+    };
+    window.visualViewport.addEventListener("resize", syncKb);
+    window.visualViewport.addEventListener("scroll", syncKb);
+  }
+
+  // --- Swipe-to-Dismiss Bottom Sheets ---
+  function openSheet(sheetEl) {
+    if (!sheetEl) return;
+    setSleepDim(false);
+    const card = sheetEl.querySelector(".sheet-card");
+    if (card) {
+      card.style.transform = "translate3d(0, 0, 0)";
+      card.classList.remove("dragging");
+    }
+    sheetEl.classList.remove("hidden");
+  }
+
+  function closeSheet(sheetEl) {
+    if (!sheetEl) return;
+    sheetEl.classList.add("hidden");
+    const card = sheetEl.querySelector(".sheet-card");
+    if (card) {
+      card.style.transform = "";
+      card.classList.remove("dragging");
+    }
+    resetAutoDimTimer();
+  }
+
+  function wireSwipeSheet(sheetEl) {
+    if (!sheetEl) return;
+    const card = sheetEl.querySelector(".sheet-card");
+    const dragZone = sheetEl.querySelector(".sheet-drag-zone");
+    sheetEl.addEventListener("click", (e) => {
+      if (e.target === sheetEl) closeSheet(sheetEl);
+    });
+    if (!card || !dragZone) return;
+
+    let startY = 0;
+    let startTime = 0;
+    let deltaY = 0;
+    let activeId = null;
+
+    dragZone.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      activeId = e.pointerId;
+      startY = e.clientY;
+      startTime = performance.now();
+      deltaY = 0;
+      card.classList.add("dragging");
+      try {
+        dragZone.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    dragZone.addEventListener("pointermove", (e) => {
+      if (activeId !== e.pointerId) return;
+      deltaY = Math.max(0, e.clientY - startY);
+      card.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+    });
+
+    const finishDrag = (e) => {
+      if (activeId !== e.pointerId) return;
+      activeId = null;
+      card.classList.remove("dragging");
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const velocity = deltaY / elapsed;
+      if (deltaY > 92 || velocity > 0.55) {
+        card.style.transform = "translate3d(0, 100%, 0)";
+        setTimeout(() => closeSheet(sheetEl), 220);
+      } else {
+        card.style.transform = "translate3d(0, 0, 0)";
+      }
+    };
+    dragZone.addEventListener("pointerup", finishDrag);
+    dragZone.addEventListener("pointercancel", finishDrag);
+  }
+
+  [routineSheet, asmrSheet, testSheet].forEach(wireSwipeSheet);
+  document.querySelectorAll("[data-close-sheet]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = document.getElementById(btn.dataset.closeSheet);
+      closeSheet(target);
+    });
+  });
+
+  // --- Conversation Tone & Speaking Style Customizer (No NSFW filters!) ---
   const TONE_PRESETS = {
     default: {
       label: "標準",
@@ -200,7 +568,8 @@
       tempo: 18,
       warmth: 75,
       audioTags: "`[whispers]`, `[softly]`, `[exhales]`, `[sighs]`",
-      directive: "極小声の完全ウィスパーボイス。全ての文頭に `[whispers]` か `[softly]` を入れ、息遣い `[exhales]` と長い間（……）を多用し、語尾を吐息に溶かしてください。",
+      directive:
+        "極小声の完全ウィスパーボイス。全ての文頭に `[whispers]` か `[softly]` を入れ、息遣い `[exhales]` と長い間（……）を多用し、語尾を吐息に溶かしてください。",
     },
     downer_calm: {
       label: "ダウナー脱力",
@@ -208,7 +577,8 @@
       tempo: 25,
       warmth: 50,
       audioTags: "`[sighs]`, `[exhales]`, `[softly]`",
-      directive: "低めで気だるい脱力ダウナー演技。テンションを落とし、`[sighs]` や短い無言（……）を挟みながらボソボソとフラットにマイペースで話してください。",
+      directive:
+        "低めで気だるい脱力ダウナー演技。テンションを落とし、`[sighs]` や短い無言（……）を挟みながらボソボソとフラットにマイペースで話してください。",
     },
     sweet_pamper: {
       label: "甘々よしよし",
@@ -216,7 +586,8 @@
       tempo: 35,
       warmth: 95,
       audioTags: "`[softly]`, `[giggles]`, `[sighs]`",
-      directive: "とろけるように甘やかす優しい演技。語尾を柔らかく伸ばし、`[giggles]` や `[softly]` を混ぜてたっぷり褒めて甘やかしてください。",
+      directive:
+        "とろけるように甘やかす優しい演技。語尾を柔らかく伸ばし、`[giggles]` や `[softly]` を混ぜてたっぷり褒めて甘やかしてください。",
     },
     energetic_close: {
       label: "明るめ雑談",
@@ -224,7 +595,8 @@
       tempo: 80,
       warmth: 78,
       audioTags: "`[excited]`, `[laughs]`, `[giggles]`",
-      directive: "これまでの静かな寝落ち口調を完全に解除し、明るく張りのある声で元気よく話してください！`[excited]` や `[giggles]` や「！」「？」を積極的につけ、抑揚を大きく表現してください。",
+      directive:
+        "これまでの静かな寝落ち口調を完全に解除し、明るく張りのある声で元気よく話してください！`[excited]` や `[giggles]` や「！」「？」を積極的につけ、抑揚を大きく表現してください。",
     },
     cool_adult: {
       label: "落ち着き大人",
@@ -232,7 +604,8 @@
       tempo: 32,
       warmth: 45,
       audioTags: "`[exhales]`, `[chuckles]`",
-      directive: "落ち着いた大人の包容力ある低めボイス。ささやきすぎず明瞭な落ち着いた声で、`[chuckles]` や静かな相槌を交えて余裕たっぷりに話してください。",
+      directive:
+        "落ち着いた大人の包容力ある低めボイス。ささやきすぎず明瞭な落ち着いた声で、`[chuckles]` や静かな相槌を交えて余裕たっぷりに話してください。",
     },
     playful_tease: {
       label: "小悪魔耳元",
@@ -240,7 +613,8 @@
       tempo: 62,
       warmth: 85,
       audioTags: "`[giggles]`, `[chuckles]`, `[whispers]`",
-      directive: "いたずらっぽく緩急をつけた小悪魔演技。普通の会話声でからかった直後に `[whispers]` で急に耳元ささやきに落とすなど、声の強弱コントラストを極端につけてください。",
+      directive:
+        "いたずらっぽく緩急をつけた小悪魔演技。普通の会話声でからかった直後に `[whispers]` で急に耳元ささやきに落とすなど、声の強弱コントラストを極端につけてください。",
     },
     storyteller: {
       label: "朗読・子守唄",
@@ -248,7 +622,8 @@
       tempo: 28,
       warmth: 65,
       audioTags: "`[softly]`, `[sighs]`, `[exhales]`",
-      directive: "情景が浮かぶ芝居がかった穏やかな朗読調。感情の抑揚と間を丁寧に使い分け、語りかけるように話してください。",
+      directive:
+        "情景が浮かぶ芝居がかった穏やかな朗読調。感情の抑揚と間を丁寧に使い分け、語りかけるように話してください。",
     },
   };
 
@@ -292,10 +667,7 @@
       "[会話品質の基本ルール（常時適用・この指示自体には返答しない）]",
       BASE_NATURAL_CONVERSATION_RULES,
     ];
-
-    if (!isCustomized) {
-      return parts.join("\n");
-    }
+    if (!isCustomized) return parts.join("\n");
 
     const axisTags = [];
     if (state.toneWhisper <= 35) axisTags.push("`[whispers]`", "`[exhales]`");
@@ -303,9 +675,7 @@
     if (state.toneWarmth >= 80) axisTags.push("`[giggles]`", "`[softly]`");
 
     parts.push("[会話スタイル・演技上書き指示] デフォルトの平坦な話し方を解除し、次の声質・抑揚・感情タグをハッキリ違いが分かるレベルで演技してください。");
-    if (preset.directive) {
-      parts.push(`・演技スタイル: ${preset.directive}`);
-    }
+    if (preset.directive) parts.push(`・演技スタイル: ${preset.directive}`);
     if (preset.audioTags || axisTags.length > 0) {
       const mergedTags = [preset.audioTags, ...axisTags].filter(Boolean).join(", ");
       parts.push(`・発話テキスト内に必ず混ぜるElevenLabs音声タグ: ${mergedTags}`);
@@ -313,9 +683,7 @@
     parts.push(
       `・声量/息遣い: ${describeWhisperAxis(state.toneWhisper)} / テンポ: ${describeTempoAxis(state.toneTempo)} / 距離感: ${describeWarmthAxis(state.toneWarmth)}`
     );
-    if (custom) {
-      parts.push(`・追加リクエスト（最優先）: ${custom}`);
-    }
+    if (custom) parts.push(`・追加リクエスト（最優先）: ${custom}`);
     return parts.join("\n");
   }
 
@@ -396,14 +764,15 @@
     if (ttsStabilitySlider) ttsStabilitySlider.value = String(Math.round(state.ttsStability * 100));
     if (ttsStabilityVal) ttsStabilityVal.textContent = state.ttsStability.toFixed(2);
 
+    const presetLabel = (TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default).label;
     if (toneAppliedBadge) {
-      const presetLabel = (TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default).label;
       if (justSentLive) {
         toneAppliedBadge.textContent = `${presetLabel} · 通話中反映 ✓`;
       } else {
         toneAppliedBadge.textContent = state.customToneNote ? `${presetLabel} + カスタム` : presetLabel;
       }
     }
+    updateUsageUi();
   }
 
   function pushLiveToneContext(immediate = false) {
@@ -418,19 +787,11 @@
       ws.send(JSON.stringify({ type: "contextual_update", text: directive }));
       updateToneUi(true);
     };
-    if (immediate) {
-      sendNow();
-    } else {
-      toneSyncTimer = setTimeout(sendNow, 350);
-    }
+    if (immediate) sendNow();
+    else toneSyncTimer = setTimeout(sendNow, 350);
   }
-  let wakeLock = null;
-  let sleepInterval = null;
-  let sleepEndEpoch = 0;
 
-  // --- AES-256-GCM Encrypted Config & Passcode Lock ---
-  // Plaintext Agent/Voice IDs are never stored in the public repository;
-  // they are decrypted client-side via Web Crypto (PBKDF2-SHA256 + AES-256-GCM).
+  // --- AES-256-GCM Encrypted Config & Passcode Lock (v3 with rika_v1) ---
   const ENCRYPTED_CONFIG = {
     iterations: 250000,
     salt: "Mn0ZzaXPoj45pUQ2mwOaRA==",
@@ -460,13 +821,7 @@
       throw new Error("HTTPS 環境（Web Crypto API）で開いてください。");
     }
     const enc = new TextEncoder();
-    const baseKey = await window.crypto.subtle.importKey(
-      "raw",
-      enc.encode(passcode),
-      "PBKDF2",
-      false,
-      ["deriveKey"]
-    );
+    const baseKey = await window.crypto.subtle.importKey("raw", enc.encode(passcode), "PBKDF2", false, ["deriveKey"]);
     const aesKey = await window.crypto.subtle.deriveKey(
       {
         name: "PBKDF2",
@@ -490,7 +845,6 @@
   function applyDecryptedIds(cfg) {
     const fromUrlAgent = (urlParams.get("agent_id") || "").trim();
     agentIdInput.value = fromUrlAgent || localStorage.getItem("binaural_agent_id") || cfg.agent_id || "";
-
     const voiceMap = cfg.voices || {};
     for (const [key, meta] of Object.entries(VOICE_INPUTS)) {
       const fromUrl = (urlParams.get(meta.param) || "").trim();
@@ -511,8 +865,7 @@
   }
 
   function lockApp() {
-    disconnectCall();
-    stopBinauralTest();
+    stopAllSessions(true);
     localStorage.removeItem(UNLOCK_STORAGE_KEY);
     localStorage.removeItem("binaural_unlocked_cfg_v1");
     localStorage.removeItem("binaural_agent_id");
@@ -522,6 +875,7 @@
       meta.el.value = "";
     }
     updateVoiceUi();
+    showScreen("profile");
     lockOverlay.classList.remove("hidden");
     passcodeInput.focus();
   }
@@ -532,7 +886,6 @@
     meta.el.addEventListener("input", updateVoiceUi);
   }
 
-  // Auto-unlock if this device previously unlocked v2
   try {
     const savedRaw = localStorage.getItem(UNLOCK_STORAGE_KEY);
     if (savedRaw) {
@@ -563,7 +916,6 @@
       unlockBtn.textContent = "ロック解除";
     }
   });
-
   lockBtn.addEventListener("click", lockApp);
 
   const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
@@ -572,6 +924,10 @@
   }
 
   function showError(msg) {
+    if (errorBannerTimer) {
+      clearTimeout(errorBannerTimer);
+      errorBannerTimer = null;
+    }
     if (!msg) {
       errorBanner.textContent = "";
       errorBanner.classList.remove("show");
@@ -579,11 +935,19 @@
     }
     errorBanner.textContent = msg;
     errorBanner.classList.add("show");
+    errorBannerTimer = setTimeout(() => {
+      errorBanner.classList.remove("show");
+    }, 6500);
   }
 
   function setStatus(kind, text) {
-    statusDot.className = "dot" + (kind ? ` ${kind}` : "");
-    statusText.textContent = text;
+    if (statusText) statusText.textContent = text;
+    if (profileStatusSub && !isSessionActive()) {
+      profileStatusSub.textContent = "イヤホン推奨 · 3D耳元バイノーラル待機中";
+    }
+    if (signalBars) {
+      signalBars.classList.toggle("hidden", kind !== "connected");
+    }
   }
 
   function getSelectedVoiceId() {
@@ -593,44 +957,109 @@
 
   function updateVoiceUi() {
     voiceSelect.value = state.voicePreset;
+    const meta = VOICE_META[state.voicePreset] || VOICE_META.default;
+    if (profileVoiceTitle) profileVoiceTitle.textContent = meta.label;
+    if (callVoiceName) callVoiceName.textContent = meta.label;
     if (state.voicePreset === "default") {
       voiceActiveLabel.textContent = "Agent標準";
     } else {
       const vid = getSelectedVoiceId();
       voiceActiveLabel.textContent = vid ? `${state.voicePreset} 設定済` : `${state.voicePreset} (ID未入力)`;
     }
+    syncAvatarForCurrentVoice();
   }
 
   function updateTalkButtonUi() {
+    if (!talkBtn) return;
     if (!state.connected) {
-      talkBtn.textContent = state.stereoSafeMode ? "話す (待機)" : "常時マイク";
-      talkBtn.classList.remove("talking", "muted");
+      talkBtn.textContent = "🎤";
+      talkBtn.title = "AI通話接続中にマイク入力可能";
+      talkBtn.classList.remove("talking");
       return;
     }
     if (state.micActive) {
-      talkBtn.textContent = state.stereoSafeMode ? "話し中 (タップで終了)" : "マイク ON";
+      talkBtn.textContent = "🔴";
+      talkBtn.title = "マイクON（タップでOFF・Bluetoothステレオ復帰）";
       talkBtn.classList.add("talking");
-      talkBtn.classList.remove("muted");
     } else {
-      talkBtn.textContent = state.stereoSafeMode ? "話す (タップでON)" : "ミュート中";
+      talkBtn.textContent = "🎤";
+      talkBtn.title = "マイクOFF（タップして話す）";
       talkBtn.classList.remove("talking");
-      talkBtn.classList.add("muted");
     }
   }
 
-  function appendCaption(role, text) {
-    if (!text) return;
-    if (captionBox.children.length === 1 && !captionBox.children[0].className) {
-      captionBox.innerHTML = "";
+  // --- Always-Open In-Call Chat & 1-Tap ★ Save ---
+  function bindStarButtonToTake(btn, take) {
+    if (!btn || !take) return;
+    btn.dataset.takeId = take.id;
+    const refresh = () => {
+      btn.classList.toggle("saved", Boolean(take.saved));
+      btn.textContent = take.saved ? "★" : "☆";
+      btn.title = take.saved ? "0cr固定ライブラリに保存済み" : "タップして0cr固定ライブラリへ保存";
+    };
+    refresh();
+    btn.onclick = async () => {
+      if (take.saved) return;
+      await saveTakeToLibrary(take);
+      refresh();
+    };
+  }
+
+  function refreshAllStarButtons() {
+    const buttons = captionBox.querySelectorAll(".star-save-btn[data-take-id]");
+    buttons.forEach((btn) => {
+      const take = capturedTakes.find((t) => t.id === btn.dataset.takeId);
+      if (take) {
+        btn.classList.toggle("saved", Boolean(take.saved));
+        btn.textContent = take.saved ? "★" : "☆";
+      }
+    });
+  }
+
+  function appendCaption(role, text, opts = {}) {
+    if (!text) return null;
+    const hint = captionBox.querySelector(".chat-hint");
+    if (hint) hint.remove();
+
+    const row = document.createElement("div");
+    row.className = `chat-bubble-row ${role === "agent" ? "agent" : "user"}`;
+
+    const bubble = document.createElement("div");
+    bubble.className = `chat-bubble ${role === "agent" ? "agent" : "user"}`;
+    bubble.textContent = text;
+    row.appendChild(bubble);
+
+    let starBtn = null;
+    if (role === "agent" && !opts.isSystem) {
+      starBtn = document.createElement("button");
+      starBtn.type = "button";
+      starBtn.className = "star-save-btn";
+      starBtn.textContent = "☆";
+      starBtn.title = "タップして0cr固定ライブラリへ保存";
+      row.appendChild(starBtn);
+
+      if (currentTurnCapture) {
+        currentTurnCapture.starBtns.push(starBtn);
+        starBtn.onclick = () => {
+          currentTurnCapture.autoSaveOnFlush = true;
+          starBtn.classList.add("saved");
+          starBtn.textContent = "★";
+        };
+      } else if (lastFinalizedTake && Date.now() - lastFinalizedTake.createdAt < 4500) {
+        bindStarButtonToTake(starBtn, lastFinalizedTake);
+      } else {
+        starBtn.onclick = () => {
+          showError("この返答の音声データがまだ採取されていないか、テキストのみの通知です。");
+        };
+      }
     }
-    const div = document.createElement("div");
-    div.className = role === "agent" ? "agent-msg" : "user-msg";
-    div.textContent = (role === "agent" ? "🌙 " : "あなた: ") + text;
-    captionBox.appendChild(div);
-    while (captionBox.children.length > 24) {
+
+    captionBox.appendChild(row);
+    while (captionBox.children.length > 36) {
       captionBox.removeChild(captionBox.firstChild);
     }
     captionBox.scrollTop = captionBox.scrollHeight;
+    return starBtn;
   }
 
   // --- Near-Field Dual-Ear Binaural Engine ---
@@ -702,7 +1131,6 @@
 
     gainL = audioCtx.createGain();
     gainR = audioCtx.createGain();
-
     merger = audioCtx.createChannelMerger(2);
 
     dryGain = audioCtx.createGain();
@@ -715,7 +1143,6 @@
     convolver.buffer = createBedroomImpulse(audioCtx);
 
     compressor = audioCtx.createDynamicsCompressor();
-    // Gentle safety limiter only — preserve full whisper-to-expressive vocal dynamics
     compressor.threshold.value = -3;
     compressor.knee.value = 12;
     compressor.ratio.value = 2.0;
@@ -773,11 +1200,8 @@
 
     let gL = distAtten;
     let gR = distAtten;
-    if (sinAz <= 0) {
-      gR = distAtten * farGain;
-    } else {
-      gL = distAtten * farGain;
-    }
+    if (sinAz <= 0) gR = distAtten * farGain;
+    else gL = distAtten * farGain;
 
     const itdSec = panMag * 0.00068 * depth;
     const dL = sinAz > 0 ? itdSec : 0.0;
@@ -807,7 +1231,7 @@
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
-  // --- Prototype Call Token & Usage Monitor (web/ only) ---
+  // --- Prototype Call Token & Usage Monitor ---
   const usage = {
     active: false,
     finalized: false,
@@ -829,7 +1253,6 @@
     if (!text) return 0;
     const clean = String(text).trim();
     if (!clean) return 0;
-    // Japanese/mixed text averages ~1.35 tokens per character
     return Math.max(1, Math.round(clean.length * 1.35));
   }
 
@@ -841,33 +1264,52 @@
   }
 
   function updateUsageUi() {
-    if (!usageTokensTotal) return;
     const totalTok = usage.inputTokens + usage.outputTokens;
     const elapsedMin = usage.elapsedSec / 60;
-    // ElevenLabs Agents standard ~$0.09/min (~13.5 JPY/min), with 95% discount during >10s silence
     const activeSec = Math.min(usage.elapsedSec, usage.agentAudioSec + (usage.cueTurns + usage.chatTurns) * 3.5);
     const quietSec = Math.max(0, usage.elapsedSec - activeSec);
     const estYen = (activeSec / 60) * 13.5 + (quietSec / 60) * 1.2;
+    const presetLabel = (TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default).label;
 
-    usageTokensTotal.textContent = `${totalTok.toLocaleString()} tok`;
-    usageTokensSplit.textContent = `入 ${usage.inputTokens.toLocaleString()} / 出 ${usage.outputTokens.toLocaleString()}`;
-    usageElapsed.textContent = formatMmSs(usage.elapsedSec);
-    usageAudioSec.textContent = `音声 ${formatMmSs(usage.agentAudioSec)}`;
-    usageTtsChars.textContent = `${usage.ttsChars.toLocaleString()} 文字`;
-    usageTurns.textContent = `自動 ${usage.cueTurns} / 会話 ${usage.chatTurns}`;
-    usageCostYen.textContent = `¥${estYen.toFixed(1)}`;
-    usageSavedClips.textContent = `固定節約 ${usage.savedClips}回`;
+    if (usageTokensTotal) usageTokensTotal.textContent = `${totalTok.toLocaleString()} tok`;
+    if (usageTokensSplit) usageTokensSplit.textContent = `入 ${usage.inputTokens.toLocaleString()} / 出 ${usage.outputTokens.toLocaleString()}`;
+    if (usageElapsed) usageElapsed.textContent = formatMmSs(usage.elapsedSec);
+    if (usageAudioSec) usageAudioSec.textContent = `音声 ${formatMmSs(usage.agentAudioSec)}`;
+    if (usageTtsChars) usageTtsChars.textContent = `${usage.ttsChars.toLocaleString()} 文字`;
+    if (usageTurns) usageTurns.textContent = `自動 ${usage.cueTurns} / 会話 ${usage.chatTurns}`;
+    if (usageCostYen) usageCostYen.textContent = `¥${estYen.toFixed(1)}`;
+    if (usageSavedClips) usageSavedClips.textContent = `固定節約 ${usage.savedClips}回`;
 
     if (usageStateBadge) {
       if (usage.active) {
         usageStateBadge.textContent = `計測中 (${elapsedMin.toFixed(1)}分)`;
-        usageStateBadge.className = "usage-badge live";
+        usageStateBadge.className = "tiny-badge live";
       } else if (usage.finalized) {
         usageStateBadge.textContent = "通話終了・確定";
-        usageStateBadge.className = "usage-badge final";
+        usageStateBadge.className = "tiny-badge final";
       } else {
         usageStateBadge.textContent = "待機中";
-        usageStateBadge.className = "usage-badge";
+        usageStateBadge.className = "tiny-badge";
+      }
+    }
+
+    if (callTopUsageText) {
+      if (state.connected) {
+        callTopUsageText.textContent = `AI ¥${estYen.toFixed(1)} · ${totalTok.toLocaleString()}tok`;
+      } else if (routineState.active || state.fixedLoopRunning) {
+        callTopUsageText.textContent = `0cr 固定再生中`;
+      } else if (usage.finalized) {
+        callTopUsageText.textContent = `前回 ¥${estYen.toFixed(1)}`;
+      } else {
+        callTopUsageText.textContent = `0cr 待機`;
+      }
+    }
+
+    if (profileUsageLine) {
+      if (usage.finalized || totalTok > 0) {
+        profileUsageLine.textContent = `前回 ¥${estYen.toFixed(1)} (${totalTok.toLocaleString()}tok) · トーン: ${presetLabel}`;
+      } else {
+        profileUsageLine.textContent = `待機中 · トーン: ${presetLabel}`;
       }
     }
   }
@@ -887,7 +1329,7 @@
     usage.ttsChars = 0;
     usage.inputTokens = 0;
     usage.outputTokens = 0;
-    usage.rollingHistoryTokens = 320; // Estimated base Agent system prompt tokens
+    usage.rollingHistoryTokens = 320;
     updateUsageUi();
     usageTicker = setInterval(() => {
       if (!usage.active) return;
@@ -915,21 +1357,18 @@
     const totalTok = usage.inputTokens + usage.outputTokens;
     appendCaption(
       "agent",
-      `[計測結果] 通話 ${formatMmSs(usage.elapsedSec)} / AI音声 ${formatMmSs(usage.agentAudioSec)} / 推定 ${totalTok.toLocaleString()} tok (TTS ${usage.ttsChars}文字)`
+      `[計測結果] 通話 ${formatMmSs(usage.elapsedSec)} / AI音声 ${formatMmSs(usage.agentAudioSec)} / 推定 ${totalTok.toLocaleString()} tok (TTS ${usage.ttsChars}文字)`,
+      { isSystem: true }
     );
   }
 
   function recordUserTurnUsage(text, isAutoCue = false) {
     if (!usage.active) return;
     const msgTok = estimateTokensJa(text);
-    // LLM reads system prompt + rolling history + new message on each turn
     usage.inputTokens += Math.min(3500, usage.rollingHistoryTokens) + msgTok;
     usage.rollingHistoryTokens = Math.min(3500, usage.rollingHistoryTokens + msgTok);
-    if (isAutoCue) {
-      usage.cueTurns += 1;
-    } else {
-      usage.chatTurns += 1;
-    }
+    if (isAutoCue) usage.cueTurns += 1;
+    else usage.chatTurns += 1;
     updateUsageUi();
   }
 
@@ -951,10 +1390,11 @@
     updateUsageUi();
   }
 
-  // --- Ultra-Subtle Room-Air Bridge (eliminates abrupt digital silence cuts between ASMR turns) ---
+  // --- Room-Air Bridge ---
   function startAirBridge() {
     stopAirBridge();
-    if (!state.airBridgeEnabled || !state.connected) return;
+    if (!state.airBridgeEnabled) return;
+    if (!state.connected && !routineState.active && !state.fixedLoopRunning) return;
     const ctx = ensureAudioContext();
     const sr = ctx.sampleRate;
     const buf = ctx.createBuffer(1, sr * 5, sr);
@@ -966,7 +1406,7 @@
       b1 = 0.985 * b1 + w * 0.028;
       b2 = 0.950 * b2 + w * 0.036;
       const swell = 0.65 + 0.35 * Math.sin((2 * Math.PI * i) / (sr * 5.0));
-      ch[i] = (b0 + b1 + b2) * 0.012 * swell; // Ultra-quiet warm bedroom air (-42 to -46 dBFS)
+      ch[i] = (b0 + b1 + b2) * 0.012 * swell;
     }
 
     const src = ctx.createBufferSource();
@@ -999,7 +1439,7 @@
     airBridgeNodes = [];
   }
 
-  // --- Native ElevenLabs ASMR Relaxation Director (45 rich non-repeating textures across 6 categories) ---
+  // --- 45 Native ElevenLabs ASMR Textures ---
   const ASMR_TEXTURE_POOLS = {
     breath: [
       { theme: "耳元でゆっくり穏やかな寝息と温かい吐息（すぅ……、ふぅ……）", tags: "`[sighs]`, `[exhales]`" },
@@ -1069,9 +1509,7 @@
     { label: "右耳にとても近い位置", x: 0.24, z: -0.05 },
   ];
 
-  // Context-Aware Hybrid ASMR Director (shared engine in ./asmr_director.js)
-  const DirectorLib = window.YoruNeAsmrDirector;
-  const RecorderLib = window.YoruNeClipRecorder;
+  // Context-Aware Director & Fixed Clips Library
   const asmrDirector = new DirectorLib.ContextAsmrDirector();
   const fixedClipsByCategory = {
     breath: [],
@@ -1085,7 +1523,7 @@
   let earSpotIdx = 0;
 
   // --- AI-Only Turn Take Recorder & IndexedDB Library ---
-  const capturedTakes = []; // newest first: { id, text, category, voicePreset, tonePreset, sampleRate, durationMs, wavBuffer, selected, saved, createdAt }
+  const capturedTakes = [];
   let currentTurnCapture = null;
   let lastFinalizedTake = null;
 
@@ -1102,9 +1540,41 @@
     }, 500);
   }
 
+  function getClipCountsByCategory() {
+    const counts = {};
+    for (const cat of DirectorLib.CATEGORIES) {
+      counts[cat] = fixedClipsByCategory[cat].length;
+    }
+    return counts;
+  }
+
+  function getAllSelectableClips() {
+    const list = [];
+    for (const cat of DirectorLib.CATEGORIES) {
+      for (const clip of fixedClipsByCategory[cat]) {
+        list.push({
+          id: clip.id,
+          title: clip.title,
+          category: cat,
+          categoryLabel: DirectorLib.CATEGORY_META[cat]?.shortLabel || cat,
+          saved: Boolean(clip.saved),
+          clip,
+        });
+      }
+    }
+    return list;
+  }
+
+  function findClipById(id) {
+    for (const cat of DirectorLib.CATEGORIES) {
+      const found = fixedClipsByCategory[cat].find((c) => c.id === id);
+      if (found) return { clip: found, category: cat };
+    }
+    return null;
+  }
+
   function registerTakeInFixedLibrary(take) {
     const cat = DirectorLib.CATEGORIES.includes(take.category) ? take.category : "breath";
-    // Remove previous entry if category changed
     for (const c of DirectorLib.CATEGORIES) {
       fixedClipsByCategory[c] = fixedClipsByCategory[c].filter((item) => item.id !== take.id);
     }
@@ -1116,6 +1586,8 @@
       saved: true,
     });
     updateFixedClipsSummaryUi();
+    renderRoutineBuilderSteps();
+    renderRoutineList();
   }
 
   function removeTakeFromFixedLibrary(takeId) {
@@ -1123,6 +1595,27 @@
       fixedClipsByCategory[c] = fixedClipsByCategory[c].filter((item) => item.id !== takeId);
     }
     updateFixedClipsSummaryUi();
+    renderRoutineBuilderSteps();
+    renderRoutineList();
+  }
+
+  async function saveTakeToLibrary(take) {
+    if (!take) return;
+    take.saved = true;
+    registerTakeInFixedLibrary(take);
+    await RecorderLib.saveClipToDb({
+      id: take.id,
+      text: take.text,
+      category: take.category,
+      voicePreset: take.voicePreset,
+      tonePreset: take.tonePreset,
+      sampleRate: take.sampleRate,
+      durationMs: take.durationMs,
+      wavBuffer: take.wavBuffer,
+      createdAt: take.createdAt,
+    }).catch(() => {});
+    renderCapturedTakesUi();
+    refreshAllStarButtons();
   }
 
   function renderCapturedTakesUi() {
@@ -1134,7 +1627,7 @@
 
     if (capturedTakes.length === 0) {
       capturedTakesList.innerHTML =
-        '<div class="hint">通話中に ElevenLabs が返答すると、AI 音声だけがここに1ターンずつ溜まります。良いセリフを選んで保存すると次回から 0 クレジットで再利用＆YoruNe へ転用できます。</div>';
+        '<div class="hint">通話中の AI 返答が自動で溜まります。通話チャットの ★ または下のチェックから 0cr 固定保存できます。</div>';
       return;
     }
 
@@ -1165,7 +1658,7 @@
 
       const info = document.createElement("span");
       const secStr = `${(take.durationMs / 1000).toFixed(1)}s`;
-      info.innerHTML = `${take.voicePreset} · ${secStr}` + (take.saved ? ' · <span class="take-saved-tag">固定保存済(0cr)</span>' : "");
+      info.innerHTML = `${take.voicePreset} · ${secStr}` + (take.saved ? ' · <span class="take-saved-tag">保存済(0cr)</span>' : "");
 
       const controls = document.createElement("div");
       controls.className = "take-controls";
@@ -1182,18 +1675,7 @@
       catSelect.addEventListener("change", async () => {
         take.category = catSelect.value;
         if (take.saved) {
-          registerTakeInFixedLibrary(take);
-          await RecorderLib.saveClipToDb({
-            id: take.id,
-            text: take.text,
-            category: take.category,
-            voicePreset: take.voicePreset,
-            tonePreset: take.tonePreset,
-            sampleRate: take.sampleRate,
-            durationMs: take.durationMs,
-            wavBuffer: take.wavBuffer,
-            createdAt: take.createdAt,
-          }).catch(() => {});
+          await saveTakeToLibrary(take);
         }
       });
 
@@ -1201,7 +1683,7 @@
       playBtn.type = "button";
       playBtn.className = "take-icon-btn";
       playBtn.textContent = "▶";
-      playBtn.title = "バイノーラル試聴 (0クレジット)";
+      playBtn.title = "バイノーラル試聴 (0cr)";
       playBtn.addEventListener("click", () => {
         playFixedClip(
           { id: take.id, title: RecorderLib.buildClipTitleFromText(take.text, take.category, 1), wavBuffer: take.wavBuffer, buffer: null },
@@ -1213,7 +1695,6 @@
       dlBtn.type = "button";
       dlBtn.className = "take-icon-btn";
       dlBtn.textContent = "WAV";
-      dlBtn.title = "単体WAV保存";
       dlBtn.addEventListener("click", () => {
         const fname = RecorderLib.buildYoruNeFilename({
           voicePreset: take.voicePreset,
@@ -1228,7 +1709,6 @@
       delBtn.type = "button";
       delBtn.className = "take-icon-btn";
       delBtn.textContent = "✕";
-      delBtn.title = "削除";
       delBtn.addEventListener("click", async () => {
         const idx = capturedTakes.indexOf(take);
         if (idx >= 0) capturedTakes.splice(idx, 1);
@@ -1237,6 +1717,7 @@
           await RecorderLib.deleteClipFromDb(take.id).catch(() => {});
         }
         renderCapturedTakesUi();
+        refreshAllStarButtons();
       });
 
       controls.appendChild(catSelect);
@@ -1264,7 +1745,7 @@
 
     const merged = RecorderLib.concatInt16Chunks(cap.chunks);
     const durationMs = (merged.length / cap.sampleRate) * 1000;
-    if (durationMs < 250) return; // Ignore tiny noise blips
+    if (durationMs < 250) return;
 
     const wavBuffer = RecorderLib.encodePcm16ToWavBuffer(merged, cap.sampleRate);
     const take = {
@@ -1283,7 +1764,13 @@
     capturedTakes.unshift(take);
     lastFinalizedTake = take;
 
-    // Keep at most 25 unsaved session takes in RAM; saved takes stay intact
+    for (const btn of cap.starBtns || []) {
+      bindStarButtonToTake(btn, take);
+    }
+    if (cap.autoSaveOnFlush) {
+      saveTakeToLibrary(take);
+    }
+
     let unsavedCount = 0;
     for (let i = capturedTakes.length - 1; i >= 0; i--) {
       if (!capturedTakes[i].saved) {
@@ -1305,13 +1792,13 @@
         voicePreset: state.voicePreset,
         tonePreset: state.tonePreset,
         finalizeTimer: null,
+        starBtns: [],
+        autoSaveOnFlush: false,
       };
     }
     currentTurnCapture.chunks.push(pcm16);
     if (currentTurnCapture.finalizeTimer) clearTimeout(currentTurnCapture.finalizeTimer);
-    currentTurnCapture.finalizeTimer = setTimeout(() => {
-      flushCurrentTurnCapture();
-    }, 950);
+    currentTurnCapture.finalizeTimer = setTimeout(() => flushCurrentTurnCapture(), 950);
   }
 
   function attachTextToCapture(agentText) {
@@ -1337,6 +1824,9 @@
       registerTakeInFixedLibrary(take);
     }
     renderCapturedTakesUi();
+    updateFixedClipsSummaryUi();
+    renderRoutineBuilderSteps();
+    renderRoutineList();
   }
 
   function getTotalFixedClipCount() {
@@ -1346,7 +1836,7 @@
   function updateContextBadgeUi(customLabel = null) {
     const summary = asmrDirector.getSummary();
     if (contextMoodBadge) {
-      contextMoodBadge.textContent = customLabel || summary.reason || `文脈連動: ${summary.label}`;
+      contextMoodBadge.textContent = customLabel || summary.shortLabel || summary.label;
     }
     cueButtons.forEach((btn) => {
       const cat = btn.dataset.cue;
@@ -1357,16 +1847,38 @@
 
   function updateFixedClipsSummaryUi() {
     const total = getTotalFixedClipCount();
-    if (!fixedClipsSummary) return;
-    if (total === 0) {
-      fixedClipsSummary.textContent = "未読込（現在は会話連動の AI 演出で自動再生します）";
-    } else {
-      const parts = DirectorLib.CATEGORIES
-        .filter((cat) => fixedClipsByCategory[cat].length > 0)
-        .map((cat) => `${DirectorLib.CATEGORY_META[cat].shortLabel}:${fixedClipsByCategory[cat].length}`);
-      fixedClipsSummary.textContent = `読込済: 計${total}本 [${parts.join(" / ")}]`;
+    const parts = DirectorLib.CATEGORIES
+      .filter((cat) => fixedClipsByCategory[cat].length > 0)
+      .map((cat) => `${DirectorLib.CATEGORY_META[cat].shortLabel}:${fixedClipsByCategory[cat].length}`);
+
+    if (fixedClipsSummary) {
+      fixedClipsSummary.textContent =
+        total === 0 ? "未読込（通話チャットの ★ 保存か MP3 読込で 0cr 再生できます）" : `計${total}本 [${parts.join(" / ")}]`;
+    }
+    if (profileClipsStatus) {
+      profileClipsStatus.textContent =
+        total === 0 ? "0本（MP3読込 or 通話から★保存）" : `計${total}本 準備OK [${parts.join(" / ")}]`;
     }
     updateContextBadgeUi();
+    updateProfileRoutineCard();
+  }
+
+  function handleLocalFilesSelected(files, categoryOverride = "auto") {
+    const list = Array.from(files || []);
+    if (list.length === 0) return;
+    for (const file of list) {
+      const cat = categoryOverride === "auto" ? DirectorLib.inferCategoryFromFilename(file.name) : categoryOverride;
+      fixedClipsByCategory[cat].push({
+        id: `local-${nextFixedClipId++}`,
+        title: file.name.replace(/\.[^.]+$/, ""),
+        file,
+        buffer: null,
+        saved: false,
+      });
+    }
+    updateFixedClipsSummaryUi();
+    renderRoutineBuilderSteps();
+    renderRoutineList();
   }
 
   function applySpatialHint(spatialHint) {
@@ -1397,16 +1909,26 @@
     const result = asmrDirector.observeUtterance(role, text);
     if (result.spatialHint && state.contextLinked) {
       applySpatialHint(result.spatialHint);
-      updateContextBadgeUi(`空間連動: ${result.spatialHint.label} / ${result.summary.shortLabel}`);
-    } else {
+      if (!routineState.active) {
+        updateContextBadgeUi(`${result.spatialHint.label} · ${result.summary.shortLabel}`);
+      }
+    } else if (!routineState.active) {
       updateContextBadgeUi();
     }
   }
 
+  // --- Fixed Clip Playback & Loop ---
   function clearFixedLoopTimer() {
     if (fixedLoopTimer) {
       clearTimeout(fixedLoopTimer);
       fixedLoopTimer = null;
+    }
+  }
+
+  function clearRoutineLoopTimer() {
+    if (routineState.loopTimer) {
+      clearTimeout(routineState.loopTimer);
+      routineState.loopTimer = null;
     }
   }
 
@@ -1478,7 +2000,9 @@
         clipGain.disconnect();
       } catch (_) {}
 
-      if (state.fixedLoopRunning) {
+      if (routineState.active) {
+        scheduleNextRoutineClipTurn();
+      } else if (state.fixedLoopRunning) {
         scheduleNextFixedLoopTurn();
       } else if (state.connected && state.autoStreamEnabled) {
         scheduleNextAutoStreamTurn();
@@ -1491,8 +2015,10 @@
       usage.savedAudioSec += clip.buffer ? clip.buffer.duration : 0;
       updateUsageUi();
     }
-    const meta = DirectorLib.CATEGORY_META[category] || DirectorLib.CATEGORY_META.breath;
-    updateContextBadgeUi(`固定再生 (0cr): ${meta.shortLabel} - ${clip.title}`);
+    if (!routineState.active) {
+      const meta = DirectorLib.CATEGORY_META[category] || DirectorLib.CATEGORY_META.breath;
+      updateContextBadgeUi(`0cr再生: ${meta.shortLabel}`);
+    }
   }
 
   function getAutoDelayMs() {
@@ -1515,7 +2041,7 @@
       stopFixedLoopMode();
       return;
     }
-    const delayMs = Math.max(1800, getAutoDelayMs() * 0.45);
+    const delayMs = Math.max(1500, getAutoDelayMs() * 0.55);
     fixedLoopTimer = setTimeout(() => {
       if (!state.fixedLoopRunning || activeFixedClipSource) return;
       const selection = asmrDirector.selectNextTurn({
@@ -1531,7 +2057,6 @@
           showError(`固定クリップ再生エラー: ${err.message || err}`);
         });
       } else {
-        // Pick from any loaded category if selected category has no clip yet
         const anyCat = DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
         if (anyCat) {
           const list = fixedClipsByCategory[anyCat];
@@ -1546,25 +2071,34 @@
 
   function startFixedLoopMode() {
     if (getTotalFixedClipCount() === 0) {
-      showError("先に詳細設定から固定 ASMR 音声ファイル（MP3/WAV等）を 1 本以上読み込んでください。");
+      showError("先に MP3 ファイルを読み込むか、通話から AI セリフを ★ 保存してください。");
       return;
     }
     showError("");
-    stopBinauralTest();
-    clearFixedLoopTimer();
-    stopFixedClip(0.12);
+    stopAllSessions(false);
+    lastSessionLaunch = { type: "fixed_loop", routine: null };
+    showScreen("call");
+    setCallUiState("active");
+    closeSheet(testSheet);
+
     state.fixedLoopRunning = true;
-    fixedLoopBtn.textContent = "固定音声ループを停止";
-    fixedLoopBtn.classList.add("active");
-    setStatus("connected", "固定バイノーラル ASMR 再生中（0クレジット）");
+    if (fixedLoopBtn) {
+      fixedLoopBtn.textContent = "固定音声ループを停止";
+      fixedLoopBtn.classList.add("active");
+    }
+    setStatus("connected", "固定バイノーラル再生中 (0cr)");
+    updateUsageUi();
+    startAirBridge();
+    requestWakeLock();
+    startSleepTimer();
+    resetAutoDimTimer();
 
     const anyCat =
       fixedClipsByCategory[asmrDirector.primaryCategory]?.length > 0
         ? asmrDirector.primaryCategory
         : DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
     if (anyCat) {
-      const list = fixedClipsByCategory[anyCat];
-      playFixedClip(list[0], anyCat).catch((err) => {
+      playFixedClip(fixedClipsByCategory[anyCat][0], anyCat).catch((err) => {
         showError(`固定クリップ再生エラー: ${err.message || err}`);
       });
     }
@@ -1575,14 +2109,469 @@
     clearFixedLoopTimer();
     stopFixedClip(0.16);
     if (fixedLoopBtn) {
-      fixedLoopBtn.textContent = "固定音声のみで再生 (0クレジット)";
+      fixedLoopBtn.textContent = "固定音声のみで再生 (0cr)";
       fixedLoopBtn.classList.remove("active");
     }
-    if (!state.connected) {
-      setStatus("", "待機中（イヤホン推奨）");
+    if (!state.connected && !routineState.active) {
+      stopAirBridge();
+      setStatus("", "待機中");
+      updateUsageUi();
     }
   }
 
+  // --- 3-Mode Hybrid Bedtime Routine Engine ---
+  let builderSteps = [
+    { mode: "category_auto", category: "sasu", move: "left", minutes: 5, clipIds: [] },
+    { mode: "category_auto", category: "breath", move: "drift", minutes: 10, clipIds: [] },
+  ];
+
+  function getSelectedRoutine() {
+    if (!RoutinesLib) return null;
+    const all = RoutinesLib.listAllRoutines();
+    const selId = RoutinesLib.getSelectedRoutineId();
+    return all.find((r) => r.id === selId) || all[0] || null;
+  }
+
+  function updateProfileRoutineCard() {
+    const r = getSelectedRoutine();
+    if (!r || !RoutinesLib) return;
+    const totalMin = RoutinesLib.getTotalMinutes(r);
+    const usesAi = RoutinesLib.routineUsesAnyAi(r, getClipCountsByCategory());
+    if (profileRoutineName) profileRoutineName.textContent = r.name;
+    if (profileRoutineMeta) {
+      profileRoutineMeta.textContent = `${totalMin}分 · ${usesAi ? "AI会話＋固定ハイブリッド" : "完全0クレジット固定再生"}`;
+    }
+  }
+
+  function renderRoutineList() {
+    if (!routineList || !RoutinesLib) return;
+    const all = RoutinesLib.listAllRoutines();
+    const selId = RoutinesLib.getSelectedRoutineId();
+    const counts = getClipCountsByCategory();
+    routineList.innerHTML = "";
+
+    for (const r of all) {
+      const card = document.createElement("div");
+      card.className = "routine-item" + (r.id === selId ? " selected" : "");
+
+      const top = document.createElement("div");
+      top.className = "routine-item-top";
+
+      const title = document.createElement("div");
+      title.className = "routine-item-title";
+      title.textContent = r.name;
+
+      const badge = document.createElement("span");
+      const usesAi = RoutinesLib.routineUsesAnyAi(r, counts);
+      badge.className = "tiny-badge" + (usesAi ? "" : " live");
+      badge.textContent = `${RoutinesLib.getTotalMinutes(r)}分 · ${usesAi ? "AI併用" : "0cr"}`;
+
+      top.appendChild(title);
+      top.appendChild(badge);
+
+      const desc = document.createElement("div");
+      desc.className = "routine-item-desc";
+      desc.textContent = RoutinesLib.formatRoutineStepsShort(r.steps);
+
+      const actions = document.createElement("div");
+      actions.className = "routine-item-actions";
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "mini-btn";
+      playBtn.textContent = "▶ 今すぐ開始";
+      playBtn.addEventListener("click", () => {
+        RoutinesLib.setSelectedRoutineId(r.id);
+        updateProfileRoutineCard();
+        renderRoutineList();
+        closeSheet(routineSheet);
+        startRoutine(r);
+      });
+
+      const selectBtn = document.createElement("button");
+      selectBtn.type = "button";
+      selectBtn.className = "mini-btn";
+      selectBtn.textContent = r.id === selId ? "今夜に設定中 ✓" : "今夜に設定";
+      selectBtn.addEventListener("click", () => {
+        RoutinesLib.setSelectedRoutineId(r.id);
+        updateProfileRoutineCard();
+        renderRoutineList();
+      });
+
+      actions.appendChild(playBtn);
+      actions.appendChild(selectBtn);
+
+      if (!r.isPreset) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "mini-btn";
+        delBtn.textContent = "削除";
+        delBtn.addEventListener("click", () => {
+          RoutinesLib.deleteCustomRoutine(r.id);
+          updateProfileRoutineCard();
+          renderRoutineList();
+        });
+        actions.appendChild(delBtn);
+      }
+
+      card.appendChild(top);
+      card.appendChild(desc);
+      card.appendChild(actions);
+      routineList.appendChild(card);
+    }
+  }
+
+  function renderRoutineBuilderSteps() {
+    if (!routineBuilderSteps || !RoutinesLib) return;
+    const allClips = getAllSelectableClips();
+    routineBuilderSteps.innerHTML = "";
+
+    builderSteps.forEach((step, idx) => {
+      const card = document.createElement("div");
+      card.className = "builder-step-card";
+
+      const head = document.createElement("div");
+      head.className = "group-row-head";
+      const label = document.createElement("span");
+      label.className = "group-label";
+      label.textContent = `ステップ ${idx + 1}`;
+      head.appendChild(label);
+
+      if (builderSteps.length > 1) {
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "take-icon-btn";
+        rmBtn.textContent = "削除";
+        rmBtn.addEventListener("click", () => {
+          builderSteps.splice(idx, 1);
+          renderRoutineBuilderSteps();
+        });
+        head.appendChild(rmBtn);
+      }
+      card.appendChild(head);
+
+      const grid = document.createElement("div");
+      grid.className = "builder-step-grid";
+
+      // Mode select
+      const modeSel = document.createElement("select");
+      modeSel.className = "mini-select";
+      for (const m of RoutinesLib.VALID_MODES) {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = RoutinesLib.MODE_LABELS[m];
+        if (m === step.mode) opt.selected = true;
+        modeSel.appendChild(opt);
+      }
+      modeSel.addEventListener("change", () => {
+        step.mode = modeSel.value;
+        renderRoutineBuilderSteps();
+      });
+
+      // Minutes select
+      const minSel = document.createElement("select");
+      minSel.className = "mini-select";
+      for (const m of RoutinesLib.VALID_MINUTES) {
+        const opt = document.createElement("option");
+        opt.value = String(m);
+        opt.textContent = `${m}分`;
+        if (m === step.minutes) opt.selected = true;
+        minSel.appendChild(opt);
+      }
+      minSel.addEventListener("change", () => {
+        step.minutes = parseInt(minSel.value, 10) || 5;
+      });
+
+      // Move select
+      const moveSel = document.createElement("select");
+      moveSel.className = "mini-select";
+      for (const mv of RoutinesLib.VALID_MOVES) {
+        const opt = document.createElement("option");
+        opt.value = mv;
+        opt.textContent = `動き: ${RoutinesLib.MOVE_LABELS[mv]}`;
+        if (mv === step.move) opt.selected = true;
+        moveSel.appendChild(opt);
+      }
+      moveSel.addEventListener("change", () => {
+        step.move = moveSel.value;
+      });
+
+      grid.appendChild(modeSel);
+      grid.appendChild(minSel);
+      grid.appendChild(moveSel);
+
+      // Category select (when category_auto)
+      if (step.mode === "category_auto") {
+        const catSel = document.createElement("select");
+        catSel.className = "mini-select";
+        for (const cat of RoutinesLib.VALID_CATEGORIES) {
+          const opt = document.createElement("option");
+          opt.value = cat;
+          const cnt = fixedClipsByCategory[cat]?.length || 0;
+          opt.textContent = `${RoutinesLib.CATEGORY_LABELS[cat]} (${cnt}本)`;
+          if (cat === step.category) opt.selected = true;
+          catSel.appendChild(opt);
+        }
+        catSel.addEventListener("change", () => {
+          step.category = catSel.value;
+        });
+        grid.appendChild(catSel);
+      }
+
+      card.appendChild(grid);
+
+      // Clip multi-select checklist (when saved_clips)
+      if (step.mode === "saved_clips") {
+        const box = document.createElement("div");
+        box.className = "clip-checklist";
+        if (allClips.length === 0) {
+          box.innerHTML = '<div class="hint">保存テイクまたは MP3 を読み込むとここから選べます。</div>';
+        } else {
+          for (const item of allClips) {
+            const lbl = document.createElement("label");
+            lbl.className = "clip-check-item";
+            const chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.checked = Array.isArray(step.clipIds) && step.clipIds.includes(item.id);
+            chk.addEventListener("change", () => {
+              if (!Array.isArray(step.clipIds)) step.clipIds = [];
+              if (chk.checked) {
+                if (!step.clipIds.includes(item.id)) step.clipIds.push(item.id);
+              } else {
+                step.clipIds = step.clipIds.filter((id) => id !== item.id);
+              }
+            });
+            const txt = document.createElement("span");
+            txt.textContent = `[${item.categoryLabel}] ${item.title}`;
+            lbl.appendChild(chk);
+            lbl.appendChild(txt);
+            box.appendChild(lbl);
+          }
+        }
+        card.appendChild(box);
+      }
+
+      routineBuilderSteps.appendChild(card);
+    });
+
+    if (addRoutineStepBtn) {
+      addRoutineStepBtn.disabled = builderSteps.length >= 4;
+    }
+  }
+
+  function resolveClipsForRoutineStep(step) {
+    if (!step) return [];
+    if (step.mode === "saved_clips") {
+      const picked = [];
+      for (const id of step.clipIds || []) {
+        const found = findClipById(id);
+        if (found) picked.push(found);
+      }
+      if (picked.length > 0) return picked;
+    }
+    if (step.mode === "category_auto" || step.mode === "saved_clips") {
+      const catList = fixedClipsByCategory[step.category] || [];
+      if (catList.length > 0) {
+        return catList.map((clip) => ({ clip, category: step.category }));
+      }
+      // Fallback to any loaded clip when running 0cr step
+      const all = getAllSelectableClips().map((item) => ({ clip: item.clip, category: item.category }));
+      if (all.length > 0) return all;
+    }
+    return [];
+  }
+
+  function scheduleNextRoutineClipTurn() {
+    clearRoutineLoopTimer();
+    if (!routineState.active || !routineState.routine) return;
+    const step = routineState.routine.steps[routineState.stepIndex];
+    if (!step || step.mode === "ai_talk") return;
+
+    const pool = resolveClipsForRoutineStep(step);
+    if (pool.length === 0) return;
+
+    const delayMs = Math.max(1200, getAutoDelayMs() * 0.65);
+    routineState.loopTimer = setTimeout(() => {
+      if (!routineState.active || activeFixedClipSource) return;
+      const curStep = routineState.routine.steps[routineState.stepIndex];
+      if (!curStep || curStep.mode === "ai_talk") return;
+      const curPool = resolveClipsForRoutineStep(curStep);
+      if (curPool.length === 0) return;
+
+      const entry = curPool[routineState.clipCursor % curPool.length];
+      routineState.clipCursor += 1;
+      const spot = curStep.move === "drift" ? EAR_SPOTS[earSpotIdx % EAR_SPOTS.length] : null;
+      earSpotIdx += 1;
+      playFixedClip(entry.clip, entry.category, spot ? { x: spot.x, z: spot.z } : null).catch((err) => {
+        showError(`ルーティン再生エラー: ${err.message || err}`);
+      });
+    }, delayMs);
+  }
+
+  function disconnectWsOnlyForRoutine() {
+    flushCurrentTurnCapture();
+    clearAutoStreamTimer();
+    stopSilenceKeepalive();
+    stopQueuedAgentAudio();
+    closeMicrophone();
+    finalizeUsageSession();
+    awaitingTurnResponse = false;
+    if (ws) {
+      try {
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
+      } catch (_) {}
+      ws = null;
+    }
+    state.connecting = false;
+    state.connected = false;
+    updateTalkButtonUi();
+    updateUsageUi();
+  }
+
+  async function applyRoutineStep(step, idx) {
+    if (!routineState.active || !routineState.routine || !step) return;
+    routineState.stepIndex = idx;
+    routineState.clipCursor = 0;
+    clearRoutineLoopTimer();
+    stopFixedClip(0.14);
+
+    setMode(step.move || "drift");
+    const totalSteps = routineState.routine.steps.length;
+    updateContextBadgeUi(`Step ${idx + 1}/${totalSteps}: ${RoutinesLib.formatStepLabel(step)}`);
+
+    const clips = resolveClipsForRoutineStep(step);
+    const needsAi = step.mode === "ai_talk" || (step.mode === "category_auto" && clips.length === 0);
+
+    if (needsAi) {
+      asmrDirector.observeManualCue(step.category || "sasu");
+      setStatus("connected", step.mode === "ai_talk" ? "ルーティン中 (AI会話・終了後自動切断)" : "ルーティン中 (AI自動演出)");
+      if (!state.connected && !state.connecting) {
+        await connectWebSocketInternal({ forRoutine: true });
+      } else if (state.connected) {
+        pushLiveToneContext(true);
+        scheduleNextAutoStreamTurn();
+      }
+      return;
+    }
+
+    // 0-credit Fixed / Saved step -> auto-disconnect AI WebSocket immediately!
+    if (state.connected || state.connecting) {
+      disconnectWsOnlyForRoutine();
+      appendCaption("agent", `[ルーティン] Step ${idx + 1} へ移行したため AI 通話を自動切断しました（以降は 0 クレジット再生）`, {
+        isSystem: true,
+      });
+    }
+    setStatus("connected", `ルーティン再生中 (0cr · Step ${idx + 1}/${totalSteps})`);
+    startAirBridge();
+    updateUsageUi();
+
+    if (clips.length > 0) {
+      const first = clips[0];
+      routineState.clipCursor = 1;
+      playFixedClip(first.clip, first.category).catch((err) => {
+        showError(`ルーティン再生エラー: ${err.message || err}`);
+      });
+    } else {
+      showError("このステップで再生できる保存テイクがありません。先に MP3 読込か ★ 保存を行ってください。");
+    }
+  }
+
+  function tickRoutine() {
+    if (!routineState.active || !routineState.routine) return;
+    const progress = RoutinesLib.resolveRoutineProgress(routineState.routine, routineState.elapsedSec);
+    if (progress.finished) {
+      finishRoutineSmoothly();
+      return;
+    }
+    if (timerBadge) {
+      timerBadge.textContent = `· 残 ${formatMmSs(progress.totalRemainingSec)}`;
+    }
+    if (progress.stepIndex !== routineState.stepIndex) {
+      applyRoutineStep(progress.step, progress.stepIndex);
+    }
+  }
+
+  function startRoutine(routine) {
+    if (!routine || !RoutinesLib) return;
+    showError("");
+    stopAllSessions(false);
+    lastSessionLaunch = { type: "routine", routine };
+
+    showScreen("call");
+    setCallUiState("active");
+    ensureAudioContext().resume();
+    requestWakeLock();
+
+    routineState.active = true;
+    routineState.routine = routine;
+    routineState.stepIndex = -1;
+    routineState.elapsedSec = 0;
+    routineState.clipCursor = 0;
+
+    if (routineNextStepBtn) {
+      routineNextStepBtn.classList.toggle("hidden", (routine.steps || []).length <= 1);
+    }
+
+    appendCaption("agent", `[ルーティン開始] ${routine.name}`, { isSystem: true });
+    tickRoutine();
+    routineState.ticker = setInterval(() => {
+      if (!routineState.active) return;
+      routineState.elapsedSec += 1;
+      tickRoutine();
+    }, 1000);
+    resetAutoDimTimer();
+  }
+
+  function skipToNextRoutineStep() {
+    if (!routineState.active || !routineState.routine) return;
+    const steps = routineState.routine.steps || [];
+    const nextIdx = routineState.stepIndex + 1;
+    if (nextIdx >= steps.length) {
+      finishRoutineSmoothly();
+      return;
+    }
+    let accSec = 0;
+    for (let i = 0; i < nextIdx; i++) {
+      accSec += (Number(steps[i].minutes) || 0) * 60;
+    }
+    routineState.elapsedSec = accSec;
+    tickRoutine();
+  }
+
+  function stopRoutineState() {
+    if (routineState.ticker) {
+      clearInterval(routineState.ticker);
+      routineState.ticker = null;
+    }
+    clearRoutineLoopTimer();
+    routineState.active = false;
+    routineState.routine = null;
+    routineState.stepIndex = -1;
+    routineState.elapsedSec = 0;
+    if (routineNextStepBtn) routineNextStepBtn.classList.add("hidden");
+    if (timerBadge) timerBadge.textContent = "";
+  }
+
+  function finishRoutineSmoothly() {
+    if (audioCtx && masterGain) {
+      masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.9);
+      setTimeout(() => {
+        stopAllSessions(true);
+        if (audioCtx && masterGain) masterGain.gain.value = state.masterVolume;
+        setStatus("", "おやすみルーティン完了");
+        setCallUiState("ended");
+      }, 2400);
+    } else {
+      stopAllSessions(true);
+      setStatus("", "おやすみルーティン完了");
+      setCallUiState("ended");
+    }
+  }
+
+  // --- Native ASMR Cue Scheduling ---
   function buildAsmrCue(kind, variantIdx = null, earLabel = "耳元") {
     const pool = ASMR_TEXTURE_POOLS[kind] || ASMR_TEXTURE_POOLS.breath;
     const chosen = variantIdx !== null ? pool[variantIdx % pool.length] : pool[Math.floor(Math.random() * pool.length)];
@@ -1594,8 +2583,7 @@
       paceHint =
         "三点リーダー（……）でたっぷりと間を取りながら4〜6拍ほど、息づかいを中心に穏やかなテンポで囁き、終わりは吐息で自然に余韻を残してください。";
     } else {
-      paceHint =
-        "三点リーダー（……）で間と強弱をつけながら8〜10拍ほど連続で囁いてください。";
+      paceHint = "三点リーダー（……）で間と強弱をつけながら8〜10拍ほど連続で囁いてください。";
     }
     return (
       `[演出指示] ${earLabel}で、会話や挨拶・質問は入れずに「${chosen.theme}」を自然に演じてください。` +
@@ -1612,7 +2600,7 @@
 
   function sendAsmrCue(cueText, optionalPos = null) {
     if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
-      showError("先に「おやすみ通話を開始」を押してください。");
+      showError("先に「通話」を開始してください（固定音声があるカテゴリは0crで再生できます）。");
       return;
     }
     stopFixedClip(0.16);
@@ -1634,16 +2622,13 @@
   function scheduleNextAutoStreamTurn() {
     clearAutoStreamTimer();
     if (!state.autoStreamEnabled || !state.connected) return;
-
-    // Anchor delay to the ACTUAL end of queued audio so silence gaps stay short & seamless
+    // During an ai_talk routine step, don't force ASMR cues if user is just chatting unless autoStream is enabled
     const remainingAudioMs = getRemainingAgentAudioMs();
     const delayMs = remainingAudioMs + getAutoDelayMs();
 
     autoStreamTimer = setTimeout(() => {
       autoStreamTimer = null;
-      if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
-        return;
-      }
+      if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
       if (activeSources.length > 0 || activeFixedClipSource || state.micActive || awaitingTurnResponse) {
         scheduleNextAutoStreamTurn();
         return;
@@ -1657,17 +2642,15 @@
       const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
       earSpotIdx += 1;
 
-      updateContextBadgeUi(selection.reason);
+      if (!routineState.active) updateContextBadgeUi(selection.reason);
 
       if (selection.source === "fixed_clip") {
         playFixedClip(selection.clip, selection.category, { x: spot.x, z: spot.z }).catch((err) => {
           showError(`固定クリップ再生エラー: ${err.message || err}`);
-          const fallbackCue = buildAsmrCue(selection.category, null, spot.label);
-          sendAsmrCue(fallbackCue, { x: spot.x, z: spot.z });
+          sendAsmrCue(buildAsmrCue(selection.category, null, spot.label), { x: spot.x, z: spot.z });
         });
       } else {
-        const cue = buildAsmrCue(selection.category, selection.variantIdx, spot.label);
-        sendAsmrCue(cue, { x: spot.x, z: spot.z });
+        sendAsmrCue(buildAsmrCue(selection.category, selection.variantIdx, spot.label), { x: spot.x, z: spot.z });
       }
     }, delayMs);
   }
@@ -1683,9 +2666,7 @@
     const bin = atob(base64);
     const len = bin.length;
     const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = bin.charCodeAt(i);
-    }
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
     return new Int16Array(bytes.buffer, 0, Math.floor(bytes.byteLength / 2));
   }
 
@@ -1725,13 +2706,10 @@
 
   function enqueueAgentPcm(base64Audio) {
     if (!audioCtx || !inputBus) return;
-    if (activeFixedClipSource) {
-      stopFixedClip(0.16);
-    }
+    if (activeFixedClipSource) stopFixedClip(0.16);
     const pcm16 = base64ToInt16(base64Audio);
     if (pcm16.length === 0) return;
 
-    // Record ONLY ElevenLabs AI response audio (never user mic)
     appendAgentPcmToCapture(pcm16);
 
     const wasIdle = activeSources.length === 0;
@@ -1740,9 +2718,7 @@
     const fadeSamples = wasIdle ? Math.min(ch.length, Math.floor(outputSampleRate * 0.032)) : 0;
     for (let i = 0; i < pcm16.length; i++) {
       let s = pcm16[i] / 32768.0;
-      if (i < fadeSamples) {
-        s *= i / fadeSamples;
-      }
+      if (i < fadeSamples) s *= i / fadeSamples;
       ch[i] = s;
     }
 
@@ -1756,9 +2732,7 @@
     src.connect(inputBus);
 
     const now = audioCtx.currentTime;
-    if (nextPlayTime < now + 0.02) {
-      nextPlayTime = now + 0.045;
-    }
+    if (nextPlayTime < now + 0.02) nextPlayTime = now + 0.045;
     src.start(nextPlayTime);
     nextPlayTime += buffer.duration;
 
@@ -1774,9 +2748,7 @@
 
   function stopQueuedAgentAudio() {
     for (const src of activeSources) {
-      try {
-        src.stop();
-      } catch (_) {}
+      try { src.stop(); } catch (_) {}
     }
     activeSources = [];
     nextPlayTime = 0;
@@ -1803,6 +2775,7 @@
 
   function startSleepTimer() {
     clearSleepTimer();
+    if (routineState.active) return; // Routine uses its own step timer
     const mins = parseInt(sleepTimerSelect.value, 10) || 0;
     if (mins <= 0) {
       timerBadge.textContent = "";
@@ -1813,11 +2786,11 @@
       const remMs = sleepEndEpoch - Date.now();
       if (remMs <= 0) {
         timerBadge.textContent = "";
-        fadeOutAndDisconnect();
+        fadeOutAndEndSession();
         return;
       }
       const remMin = Math.ceil(remMs / 60000);
-      timerBadge.textContent = `・残${remMin}分`;
+      timerBadge.textContent = `· 残${remMin}分`;
     };
     updateBadge();
     sleepInterval = setInterval(updateBadge, 5000);
@@ -1828,24 +2801,26 @@
       clearInterval(sleepInterval);
       sleepInterval = null;
     }
-    timerBadge.textContent = "";
+    if (!routineState.active) timerBadge.textContent = "";
   }
 
-  function fadeOutAndDisconnect() {
+  function fadeOutAndEndSession() {
     if (audioCtx && masterGain) {
       masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 1.2);
       setTimeout(() => {
-        disconnectCall();
-        if (audioCtx && masterGain) {
-          masterGain.gain.value = state.masterVolume;
-        }
+        stopAllSessions(true);
+        if (audioCtx && masterGain) masterGain.gain.value = state.masterVolume;
+        setCallUiState("ended");
+        setStatus("", "おやすみタイマー終了");
       }, 3500);
     } else {
-      disconnectCall();
+      stopAllSessions(true);
+      setCallUiState("ended");
+      setStatus("", "おやすみタイマー終了");
     }
   }
 
-  // --- Mic Open / Close ---
+  // --- Mic Open / Close (Bluetooth A2DP Stereo-Safe) ---
   function startSilenceKeepalive() {
     stopSilenceKeepalive();
     const samplesPerChunk = Math.floor(inputSampleRate * 0.1);
@@ -1904,7 +2879,7 @@
     state.micActive = true;
     updateTalkButtonUi();
     if (state.connected) {
-      setStatus("connected", "マイク入力中（OFF で Bluetooth ステレオ復帰）");
+      setStatus("connected", "マイク入力中（OFFでステレオ復帰）");
     }
   }
 
@@ -1912,15 +2887,11 @@
     const wasActive = state.micActive;
     state.micActive = false;
     if (micProcessor) {
-      try {
-        micProcessor.disconnect();
-      } catch (_) {}
+      try { micProcessor.disconnect(); } catch (_) {}
       micProcessor = null;
     }
     if (micSource) {
-      try {
-        micSource.disconnect();
-      } catch (_) {}
+      try { micSource.disconnect(); } catch (_) {}
       micSource = null;
     }
     if (micStream) {
@@ -1933,7 +2904,7 @@
     }
     updateTalkButtonUi();
     if (state.connected) {
-      setStatus("connected", "通話中（高音質バイノーラル・ステレオ維持）");
+      setStatus("connected", routineState.active ? "ルーティン中 (AI会話)" : "通話中 (ステレオ維持)");
     }
   }
 
@@ -1951,29 +2922,23 @@
     return `wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${encodeURIComponent(agentId)}`;
   }
 
-  async function startCall() {
-    showError("");
-    stopBinauralTest();
-    stopFixedLoopMode();
-    asmrDirector.reset();
-    asmrDirector.setContextLinked(state.contextLinked);
-    updateContextBadgeUi();
-
+  async function connectWebSocketInternal({ forRoutine = false } = {}) {
     const agentId = agentIdInput.value.trim();
     if (!agentId) {
-      showError("詳細設定から ElevenLabs Agent ID を入力してください。");
+      showError("テスト/設定シートから ElevenLabs Agent ID を入力（またはパスコード解除）してください。");
+      if (!forRoutine) setCallUiState("ended");
       return;
     }
     localStorage.setItem("binaural_agent_id", agentId);
 
     const overrideVoiceId = getSelectedVoiceId();
     if (state.voicePreset !== "default" && !overrideVoiceId) {
-      showError(`詳細設定で ${state.voicePreset} の Voice ID を入力するか、「Agent標準」を選んでください。`);
+      showError(`テスト/設定シートで ${state.voicePreset} の Voice ID を入力するか、「Agent標準」を選んでください。`);
+      if (!forRoutine) setCallUiState("ended");
       return;
     }
 
     state.connecting = true;
-    callBtn.disabled = true;
     setStatus("connecting", "接続中…");
 
     try {
@@ -1984,7 +2949,6 @@
       ws = new WebSocket(wsUrl);
 
       ws.onopen = async () => {
-        // Send voice override (and optional TTS/Prompt overrides when opted in) upon handshake
         const configOverride = {};
         const ttsOverride = {};
         if (overrideVoiceId) ttsOverride.voice_id = overrideVoiceId;
@@ -1992,11 +2956,11 @@
           ttsOverride.speed = state.ttsSpeed;
           ttsOverride.stability = state.ttsStability;
         }
-        if (Object.keys(ttsOverride).length > 0) {
-          configOverride.tts = ttsOverride;
-        }
+        if (Object.keys(ttsOverride).length > 0) configOverride.tts = ttsOverride;
         if (state.promptOverrideEnabled) {
-          const directive = buildConversationToneDirective() || "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs], [laughs] 等）を場面に応じて積極的に使い、抑揚と感情を豊かに表現してください。";
+          const directive =
+            buildConversationToneDirective() ||
+            "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs] 等）を場面に応じて使い、自然な流れで話してください。";
           configOverride.agent = {
             prompt: {
               prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
@@ -2015,14 +2979,11 @@
         state.connecting = false;
         state.connected = true;
         awaitingTurnResponse = false;
-        callBtn.disabled = false;
-        callBtn.textContent = "通話を終了";
-        callBtn.classList.add("connected");
+        setCallUiState("active");
 
         startUsageSession();
         startAirBridge();
         startSilenceKeepalive();
-        // Inject initial conversation tone/style context right after handshake (safe, no 1008 risk)
         pushLiveToneContext(true);
         scheduleNextAutoStreamTurn();
 
@@ -2033,11 +2994,12 @@
             showError(`マイク起動エラー: ${micErr.message || micErr}`);
           }
         } else {
-          setStatus("connected", `通話中（${state.voicePreset}・ステレオ維持）`);
+          setStatus("connected", forRoutine ? "ルーティン中 (AI会話・自動切断あり)" : "通話中 (ステレオ維持)");
           updateTalkButtonUi();
         }
         requestWakeLock();
-        startSleepTimer();
+        if (!forRoutine) startSleepTimer();
+        resetAutoDimTimer();
       };
 
       ws.onmessage = (event) => {
@@ -2080,7 +3042,7 @@
         } else if (type === "user_transcript" && msg.user_transcription_event) {
           flushCurrentTurnCapture();
           const txt = msg.user_transcription_event.user_transcript || "";
-          if (!txt.startsWith("[演出指示]")) {
+          if (!txt.startsWith("[演出指示]") && !txt.startsWith("[会話指示:")) {
             appendCaption("user", txt);
             recordUserTurnUsage(txt, false);
             handleConversationContext("user", txt);
@@ -2101,26 +3063,39 @@
             state.promptOverrideEnabled = false;
             saveTonePrefs();
             updateToneUi();
-            showError(
-              "TTS / Prompt の直接オーバーライドが Agent 側で未許可だったため自動で OFF に戻しました。そのまま再接続すると「強反映＋contextual_update」で安全に動作します。"
-            );
+            showError("TTS / Prompt の直接オーバーライドが未許可だったため自動で OFF に戻しました。そのまま再接続できます。");
           } else {
-            showError(
-              "声の切り替えが拒否されました。ElevenLabs の Agent 設定画面で「Security → Enable overrides → Voice」を ON にして Publish してください。"
-            );
+            showError("声の切り替えが拒否されました。Agent 設定で「Enable overrides → Voice」を ON にしてください。");
           }
         } else if (state.connecting) {
-          showError(`接続できませんでした (code=${ev.code})。Agent が非公開（認証必須）になっていないか確認してください。`);
+          showError(`接続できませんでした (code=${ev.code})。Agent 設定を確認してください。`);
         }
-        disconnectCall();
+        if (routineState.active) {
+          disconnectWsOnlyForRoutine();
+        } else {
+          disconnectCall(true);
+        }
       };
     } catch (err) {
       showError(`起動エラー: ${err.message || err}`);
-      disconnectCall();
+      if (!forRoutine) disconnectCall(true);
     }
   }
 
-  function disconnectCall() {
+  async function startCall() {
+    showError("");
+    stopAllSessions(false);
+    lastSessionLaunch = { type: "call", routine: null };
+    asmrDirector.reset();
+    asmrDirector.setContextLinked(state.contextLinked);
+    updateContextBadgeUi();
+
+    showScreen("call");
+    setCallUiState("connecting");
+    await connectWebSocketInternal({ forRoutine: false });
+  }
+
+  function disconnectCall(showEnded = false) {
     flushCurrentTurnCapture();
     clearSleepTimer();
     clearAutoStreamTimer();
@@ -2135,6 +3110,7 @@
 
     if (ws) {
       try {
+        ws.onclose = null;
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
           ws.close();
         }
@@ -2144,16 +3120,25 @@
 
     state.connecting = false;
     state.connected = false;
-    callBtn.disabled = false;
-    callBtn.textContent = "おやすみ通話を開始";
-    callBtn.classList.remove("connected");
     updateTalkButtonUi();
-    setStatus("", "待機中（イヤホン推奨）");
+    updateUsageUi();
+    setStatus("", showEnded ? "通話終了" : "待機中");
+    if (showEnded && state.screen === "call") {
+      setCallUiState("ended");
+    }
+  }
+
+  function stopAllSessions(markEnded = false) {
+    stopRoutineState();
+    stopFixedLoopMode();
+    stopBinauralTest();
+    disconnectCall(markEnded);
   }
 
   // --- Free Offline Binaural Test Sound (0 credits) ---
   function startBinauralTest() {
     showError("");
+    stopAllSessions(false);
     const ctx = ensureAudioContext();
     ctx.resume();
 
@@ -2199,11 +3184,9 @@
     testNodes = [noise, osc, bandpass, oscGain, testGain];
 
     state.testRunning = true;
-    testAudioBtn.textContent = "テスト停止";
+    testAudioBtn.textContent = "立体音響テスト停止";
     testAudioBtn.classList.add("active");
-    if (state.mode !== "drift") {
-      setMode("drift");
-    }
+    if (state.mode !== "drift") setMode("drift");
   }
 
   function stopBinauralTest() {
@@ -2215,14 +3198,27 @@
     }
     testNodes = [];
     state.testRunning = false;
-    testAudioBtn.textContent = "立体音響テスト（無料）";
-    testAudioBtn.classList.remove("active");
+    if (testAudioBtn) {
+      testAudioBtn.textContent = "立体音響テスト（無料・0クレジット）";
+      testAudioBtn.classList.remove("active");
+    }
   }
 
-  // --- Spatial Presets & Drag Pad ---
+  // --- Spatial Presets, Cycle Button & Drag Pad ---
+  const CYCLE_MODES = [
+    { mode: "left", label: "左耳" },
+    { mode: "right", label: "右耳" },
+    { mode: "behind", label: "うしろ" },
+    { mode: "drift", label: "ゆらぎ" },
+  ];
+
   function setMode(mode) {
     state.mode = mode;
     presetButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    const found = CYCLE_MODES.find((c) => c.mode === mode);
+    if (cyclePosLabel) {
+      cyclePosLabel.textContent = found ? found.label : mode === "center" ? "正面" : mode === "per-turn" ? "交互" : "自由";
+    }
     if (mode === "left") {
       state.targetX = -0.28;
       state.targetZ = -0.02;
@@ -2242,11 +3238,19 @@
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
+  if (cyclePosBtn) {
+    cyclePosBtn.addEventListener("click", () => {
+      const idx = CYCLE_MODES.findIndex((c) => c.mode === state.mode);
+      const next = CYCLE_MODES[(idx + 1) % CYCLE_MODES.length];
+      setMode(next.mode);
+    });
+  }
+
   function updateFromPointer(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
-    const maxR = 1.15;
+    const maxR = 1.05;
     let x = nx * maxR;
     let z = ny * maxR;
     const r = Math.hypot(x, z);
@@ -2261,125 +3265,183 @@
     }
     state.mode = "manual";
     presetButtons.forEach((b) => b.classList.remove("active"));
+    if (cyclePosLabel) cyclePosLabel.textContent = "自由";
     state.targetX = x;
     state.targetZ = z;
   }
 
   canvas.addEventListener("pointerdown", (e) => {
     state.isDragging = true;
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     updateFromPointer(e.clientX, e.clientY);
   });
-
   canvas.addEventListener("pointermove", (e) => {
     if (!state.isDragging) return;
     updateFromPointer(e.clientX, e.clientY);
   });
+  canvas.addEventListener("pointerup", () => { state.isDragging = false; });
+  canvas.addEventListener("pointercancel", () => { state.isDragging = false; });
 
-  canvas.addEventListener("pointerup", () => {
-    state.isDragging = false;
+  // --- Wire Screen 1 & Screen 2 UI Controls ---
+  callBtn.addEventListener("click", () => startCall());
+  openRoutineSheetBtn.addEventListener("click", () => {
+    renderRoutineList();
+    renderRoutineBuilderSteps();
+    openSheet(routineSheet);
   });
-  canvas.addEventListener("pointercancel", () => {
-    state.isDragging = false;
+  profileAsmrBtn.addEventListener("click", () => openSheet(asmrSheet));
+  openTestSheetBtn.addEventListener("click", () => openSheet(testSheet));
+  openTestTopBtn.addEventListener("click", () => openSheet(testSheet));
+  profileUsageRow.addEventListener("click", () => openSheet(testSheet));
+  callTopUsagePill.addEventListener("click", () => openSheet(testSheet));
+
+  profileRoutineStartRow.addEventListener("click", () => {
+    const r = getSelectedRoutine();
+    if (r) startRoutine(r);
   });
 
-  // --- Controls ---
+  profileClipsPickerBtn.addEventListener("click", () => quickFixedClipsInput.click());
+  quickFixedClipsInput.addEventListener("change", () => {
+    handleLocalFilesSelected(quickFixedClipsInput.files, "auto");
+    quickFixedClipsInput.value = "";
+  });
+
+  profileAvatarTap.addEventListener("click", () => avatarFileInput.click());
+  if (sheetUploadAvatarBtn) sheetUploadAvatarBtn.addEventListener("click", () => avatarFileInput.click());
+  avatarFileInput.addEventListener("change", async () => {
+    const file = avatarFileInput.files && avatarFileInput.files[0];
+    avatarFileInput.value = "";
+    if (!file || !AvatarStoreLib) return;
+    try {
+      await AvatarStoreLib.saveCustomAvatar(avatarStorageKey(), file);
+      await syncAvatarForCurrentVoice();
+    } catch (err) {
+      showError(`画像保存エラー: ${err.message || err}`);
+    }
+  });
+  if (sheetResetAvatarBtn) {
+    sheetResetAvatarBtn.addEventListener("click", async () => {
+      if (!AvatarStoreLib) return;
+      await AvatarStoreLib.deleteCustomAvatar(avatarStorageKey()).catch(() => {});
+      await syncAvatarForCurrentVoice();
+    });
+  }
+
+  backToProfileBtn.addEventListener("click", () => {
+    stopAllSessions(false);
+    showScreen("profile");
+  });
+  endedBackBtn.addEventListener("click", () => {
+    stopAllSessions(false);
+    showScreen("profile");
+  });
+  endCallBtn.addEventListener("click", () => {
+    stopAllSessions(true);
+    setCallUiState("ended");
+    setStatus("", "通話終了");
+  });
+  recallBtn.addEventListener("click", () => {
+    if (lastSessionLaunch.type === "routine" && lastSessionLaunch.routine) {
+      startRoutine(lastSessionLaunch.routine);
+    } else if (lastSessionLaunch.type === "fixed_loop") {
+      startFixedLoopMode();
+    } else {
+      startCall();
+    }
+  });
+
+  dimToggleBtn.addEventListener("click", () => {
+    setSleepDim(!document.body.classList.contains("sleep-dim"));
+  });
+  openAsmrSheetBtn.addEventListener("click", () => openSheet(asmrSheet));
+  callStatusPill.addEventListener("click", () => openSheet(asmrSheet));
+  toggleChatBtn.addEventListener("click", () => setInCallChatOpen(!state.chatOpen));
+  closeInCallChatBtn.addEventListener("click", () => setInCallChatOpen(false));
+  routineNextStepBtn.addEventListener("click", () => skipToNextRoutineStep());
+
+  // Routine Builder Buttons
+  addRoutineStepBtn.addEventListener("click", () => {
+    if (builderSteps.length >= 4) return;
+    builderSteps.push({ mode: "category_auto", category: "breath", move: "drift", minutes: 10, clipIds: [] });
+    renderRoutineBuilderSteps();
+  });
+
+  saveRoutineBtn.addEventListener("click", () => {
+    if (!RoutinesLib) return;
+    const name = (routineNameInput.value || "").trim() || "マイおやすみルーティン";
+    const saved = RoutinesLib.saveCustomRoutine({
+      name,
+      steps: builderSteps.map((s) => ({ ...s, clipIds: [...(s.clipIds || [])] })),
+    });
+    RoutinesLib.setSelectedRoutineId(saved.id);
+    routineNameInput.value = "";
+    updateProfileRoutineCard();
+    renderRoutineList();
+  });
+
+  // Voice Select
   voiceSelect.addEventListener("change", () => {
     const nextPreset = voiceSelect.value;
     if (state.voicePreset === nextPreset) return;
     state.voicePreset = nextPreset;
     localStorage.setItem("binaural_voice_preset", nextPreset);
     updateVoiceUi();
-    // If currently connected, seamlessly reconnect with the newly selected voice
-    if (state.connected) {
-      disconnectCall();
+    if (state.connected && !routineState.active) {
+      disconnectCall(false);
       setTimeout(() => startCall(), 250);
     }
   });
 
+  // ASMR & Fixed Clip Controls
   autoStreamToggle.addEventListener("change", () => {
     state.autoStreamEnabled = autoStreamToggle.checked;
-    if (state.autoStreamEnabled && state.connected) {
-      scheduleNextAutoStreamTurn();
-    } else {
-      clearAutoStreamTimer();
-    }
+    if (state.autoStreamEnabled && state.connected) scheduleNextAutoStreamTurn();
+    else clearAutoStreamTimer();
   });
 
-  if (contextLinkToggle) {
-    contextLinkToggle.addEventListener("change", () => {
-      state.contextLinked = contextLinkToggle.checked;
-      asmrDirector.setContextLinked(state.contextLinked);
-      updateContextBadgeUi(state.contextLinked ? null : "ランダム再生モード");
-    });
-  }
+  contextLinkToggle.addEventListener("change", () => {
+    state.contextLinked = contextLinkToggle.checked;
+    asmrDirector.setContextLinked(state.contextLinked);
+    if (!routineState.active) updateContextBadgeUi(state.contextLinked ? null : "ランダム再生");
+  });
 
-  if (preferFixedClipsToggle) {
-    preferFixedClipsToggle.addEventListener("change", () => {
-      state.preferFixedClips = preferFixedClipsToggle.checked;
-    });
-  }
+  preferFixedClipsToggle.addEventListener("change", () => {
+    state.preferFixedClips = preferFixedClipsToggle.checked;
+  });
 
-  if (fixedClipsInput) {
-    fixedClipsInput.addEventListener("change", () => {
-      const files = Array.from(fixedClipsInput.files || []);
-      if (files.length === 0) return;
-      const chosenCat = clipUploadCategory ? clipUploadCategory.value : "auto";
-      for (const file of files) {
-        const cat = chosenCat === "auto" ? DirectorLib.inferCategoryFromFilename(file.name) : chosenCat;
-        fixedClipsByCategory[cat].push({
-          id: `local-${nextFixedClipId++}`,
-          title: file.name.replace(/\.[^.]+$/, ""),
-          file,
-          buffer: null,
-        });
-      }
-      fixedClipsInput.value = "";
-      updateFixedClipsSummaryUi();
-    });
-  }
+  fixedClipsInput.addEventListener("change", () => {
+    const chosenCat = clipUploadCategory ? clipUploadCategory.value : "auto";
+    handleLocalFilesSelected(fixedClipsInput.files, chosenCat);
+    fixedClipsInput.value = "";
+  });
 
-  if (fixedLoopBtn) {
-    fixedLoopBtn.addEventListener("click", () => {
-      if (state.fixedLoopRunning) {
-        stopFixedLoopMode();
-      } else {
-        startFixedLoopMode();
-      }
-    });
-  }
+  fixedLoopBtn.addEventListener("click", () => {
+    if (state.fixedLoopRunning) stopFixedLoopMode();
+    else startFixedLoopMode();
+  });
 
-  if (clearClipsBtn) {
-    clearClipsBtn.addEventListener("click", () => {
-      stopFixedLoopMode();
-      for (const cat of DirectorLib.CATEGORIES) {
-        fixedClipsByCategory[cat] = [];
-      }
-      updateFixedClipsSummaryUi();
-    });
-  }
+  clearClipsBtn.addEventListener("click", () => {
+    stopFixedLoopMode();
+    for (const cat of DirectorLib.CATEGORIES) {
+      fixedClipsByCategory[cat] = fixedClipsByCategory[cat].filter((c) => c.saved);
+    }
+    updateFixedClipsSummaryUi();
+    renderRoutineBuilderSteps();
+    renderRoutineList();
+  });
 
   autoIntervalSelect.addEventListener("change", () => {
     state.autoInterval = autoIntervalSelect.value;
-    if (state.autoStreamEnabled && state.connected) {
-      scheduleNextAutoStreamTurn();
-    }
+    if (state.autoStreamEnabled && state.connected) scheduleNextAutoStreamTurn();
   });
-
   cueLengthSelect.addEventListener("change", () => {
     state.cueLength = cueLengthSelect.value;
   });
-
-  if (airBridgeToggle) {
-    airBridgeToggle.addEventListener("change", () => {
-      state.airBridgeEnabled = airBridgeToggle.checked;
-      if (state.airBridgeEnabled && state.connected) {
-        startAirBridge();
-      } else {
-        stopAirBridge();
-      }
-    });
-  }
+  airBridgeToggle.addEventListener("change", () => {
+    state.airBridgeEnabled = airBridgeToggle.checked;
+    if (state.airBridgeEnabled && isSessionActive()) startAirBridge();
+    else stopAirBridge();
+  });
 
   cueButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2388,79 +3450,54 @@
       asmrDirector.observeManualCue(kind);
       updateContextBadgeUi();
 
-      // If fixed clips exist for this category, play immediately via Binaural DSP (0 credits, works offline too!)
       const fixedList = fixedClipsByCategory[kind] || [];
       if (state.preferFixedClips && fixedList.length > 0) {
         const clip = fixedList[Math.floor(Math.random() * fixedList.length)];
-        playFixedClip(clip, kind).catch((err) => {
-          showError(`固定クリップ再生エラー: ${err.message || err}`);
-        });
+        playFixedClip(clip, kind).catch((err) => showError(`固定クリップ再生エラー: ${err.message || err}`));
+        closeSheet(asmrSheet);
         return;
       }
-
-      sendAsmrCue(buildAsmrCue(kind, null, describePosition(state.x, state.z)));
+      sendAsmrCue(buildAsmrCue(kind, null, SpatialVisualLib ? SpatialVisualLib.describeSoftPosition(state.x, state.z) : "耳元"));
+      closeSheet(asmrSheet);
     });
   });
 
   stereoSafeToggle.addEventListener("change", async () => {
     state.stereoSafeMode = stereoSafeToggle.checked;
     if (state.connected) {
-      if (state.stereoSafeMode) {
-        closeMicrophone();
-      } else {
-        try {
-          await openMicrophone();
-        } catch (err) {
-          showError(`マイク起動エラー: ${err.message || err}`);
-        }
+      if (state.stereoSafeMode) closeMicrophone();
+      else {
+        try { await openMicrophone(); } catch (err) { showError(`マイク起動エラー: ${err.message || err}`); }
       }
     } else {
       updateTalkButtonUi();
     }
   });
 
-  callBtn.addEventListener("click", () => {
-    if (state.connected || state.connecting) {
-      disconnectCall();
-    } else {
-      startCall();
-    }
-  });
-
   talkBtn.addEventListener("click", async () => {
-    if (!state.connected) return;
-    if (state.micActive) {
-      closeMicrophone();
-    } else {
-      try {
-        await openMicrophone();
-      } catch (err) {
-        showError(`マイク起動エラー: ${err.message || err}`);
-      }
+    if (!state.connected) {
+      showError("AI通話が接続されているときにマイクを使えます（固定0cr再生中はチャットか耳元メニューをご利用ください）。");
+      return;
+    }
+    if (state.micActive) closeMicrophone();
+    else {
+      try { await openMicrophone(); } catch (err) { showError(`マイク起動エラー: ${err.message || err}`); }
     }
   });
 
   testAudioBtn.addEventListener("click", () => {
-    if (state.testRunning) {
-      stopBinauralTest();
-    } else {
-      startBinauralTest();
-    }
+    if (state.testRunning) stopBinauralTest();
+    else startBinauralTest();
   });
 
-  toggleCaptionBtn.addEventListener("click", () => {
-    state.showCaptions = !state.showCaptions;
-    captionBox.style.display = state.showCaptions ? "block" : "none";
-    toggleCaptionBtn.textContent = state.showCaptions ? "字幕: 表示" : "字幕: 非表示";
-  });
-
+  // Always-open in-call chat submit (does NOT close chat!)
   textChatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = textChatInput.value.trim();
     if (!text) return;
     handleConversationContext("user", text);
+
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      // Even without an active AI call, if fixed clips are loaded, allow testing context-matched fixed playback!
       if (state.preferFixedClips && getTotalFixedClipCount() > 0) {
         const selection = asmrDirector.selectNextTurn({
           fixedClipsByCategory,
@@ -2469,16 +3506,15 @@
         });
         if (selection.source === "fixed_clip") {
           appendCaption("user", text);
-          playFixedClip(selection.clip, selection.category).catch((err) => {
-            showError(`固定クリップ再生エラー: ${err.message || err}`);
-          });
+          playFixedClip(selection.clip, selection.category).catch((err) => showError(`固定クリップ再生エラー: ${err.message || err}`));
           textChatInput.value = "";
           return;
         }
       }
-      showError("先に「おやすみ通話を開始」を押してください。");
+      showError("AI会話が接続されていません（固定音声再生中です）。");
       return;
     }
+
     stopFixedClip(0.16);
     awaitingTurnResponse = true;
     const inlinePrefix = state.toneForcePerMsg ? buildShortInlineTonePrefix() : "";
@@ -2489,37 +3525,29 @@
     textChatInput.value = "";
   });
 
-  dimBtn.addEventListener("click", () => {
-    const isDim = document.body.classList.toggle("dim-mode");
-    dimBtn.classList.toggle("active", isDim);
-    dimBtn.textContent = isDim ? "戻す" : "暗くする";
-  });
-
+  // DSP Sliders
   binauralSlider.addEventListener("input", () => {
     state.binauralDepth = parseInt(binauralSlider.value, 10) / 100;
     binauralVal.textContent = `${binauralSlider.value}%`;
     applySpatialToAudio();
   });
-
   proximitySlider.addEventListener("input", () => {
     state.proximityAmount = parseInt(proximitySlider.value, 10) / 100;
     proximityVal.textContent = `${proximitySlider.value}%`;
     applySpatialToAudio();
   });
-
   reverbSlider.addEventListener("input", () => {
     state.reverbAmount = parseInt(reverbSlider.value, 10) / 100;
     reverbVal.textContent = `${reverbSlider.value}%`;
     applySpatialToAudio();
   });
-
   volumeSlider.addEventListener("input", () => {
     state.masterVolume = parseInt(volumeSlider.value, 10) / 100;
     volumeVal.textContent = `${volumeSlider.value}%`;
     applySpatialToAudio();
   });
 
-  // --- Tone & Style Customizer Events ---
+  // Tone Customizer Events
   tonePresetButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.tone;
@@ -2535,182 +3563,146 @@
     });
   });
 
-  if (toneWhisperSlider) {
-    toneWhisperSlider.addEventListener("input", () => {
-      state.toneWhisper = parseInt(toneWhisperSlider.value, 10);
-      saveTonePrefs();
-      updateToneUi();
-      pushLiveToneContext(false);
-    });
-  }
-  if (toneTempoSlider) {
-    toneTempoSlider.addEventListener("input", () => {
-      state.toneTempo = parseInt(toneTempoSlider.value, 10);
-      saveTonePrefs();
-      updateToneUi();
-      pushLiveToneContext(false);
-    });
-  }
-  if (toneWarmthSlider) {
-    toneWarmthSlider.addEventListener("input", () => {
-      state.toneWarmth = parseInt(toneWarmthSlider.value, 10);
-      saveTonePrefs();
-      updateToneUi();
-      pushLiveToneContext(false);
-    });
-  }
-  if (customToneInput) {
-    customToneInput.addEventListener("change", () => {
-      state.customToneNote = customToneInput.value.trim();
-      saveTonePrefs();
-      updateToneUi();
-      pushLiveToneContext(true);
-    });
-  }
-  if (applyToneBtn) {
-    applyToneBtn.addEventListener("click", () => {
-      if (customToneInput) state.customToneNote = customToneInput.value.trim();
-      saveTonePrefs();
-      updateToneUi();
-      pushLiveToneContext(true);
-    });
-  }
-  if (toneForcePerMsgToggle) {
-    toneForcePerMsgToggle.addEventListener("change", () => {
-      state.toneForcePerMsg = toneForcePerMsgToggle.checked;
-      saveTonePrefs();
-    });
-  }
-  if (ttsOverrideToggle) {
-    ttsOverrideToggle.addEventListener("change", () => {
-      state.ttsOverrideEnabled = ttsOverrideToggle.checked;
-      saveTonePrefs();
-      updateToneUi();
-    });
-  }
-  if (promptOverrideToggle) {
-    promptOverrideToggle.addEventListener("change", () => {
-      state.promptOverrideEnabled = promptOverrideToggle.checked;
-      saveTonePrefs();
-      updateToneUi();
-    });
-  }
-  if (ttsSpeedSlider) {
-    ttsSpeedSlider.addEventListener("input", () => {
-      state.ttsSpeed = parseInt(ttsSpeedSlider.value, 10) / 100;
-      saveTonePrefs();
-      updateToneUi();
-    });
-  }
-  if (ttsStabilitySlider) {
-    ttsStabilitySlider.addEventListener("input", () => {
-      state.ttsStability = parseInt(ttsStabilitySlider.value, 10) / 100;
-      saveTonePrefs();
-      updateToneUi();
-    });
-  }
+  toneWhisperSlider.addEventListener("input", () => {
+    state.toneWhisper = parseInt(toneWhisperSlider.value, 10);
+    saveTonePrefs();
+    updateToneUi();
+    pushLiveToneContext(false);
+  });
+  toneTempoSlider.addEventListener("input", () => {
+    state.toneTempo = parseInt(toneTempoSlider.value, 10);
+    saveTonePrefs();
+    updateToneUi();
+    pushLiveToneContext(false);
+  });
+  toneWarmthSlider.addEventListener("input", () => {
+    state.toneWarmth = parseInt(toneWarmthSlider.value, 10);
+    saveTonePrefs();
+    updateToneUi();
+    pushLiveToneContext(false);
+  });
+  customToneInput.addEventListener("change", () => {
+    state.customToneNote = customToneInput.value.trim();
+    saveTonePrefs();
+    updateToneUi();
+    pushLiveToneContext(true);
+  });
+  applyToneBtn.addEventListener("click", () => {
+    state.customToneNote = customToneInput.value.trim();
+    saveTonePrefs();
+    updateToneUi();
+    pushLiveToneContext(true);
+  });
+  toneForcePerMsgToggle.addEventListener("change", () => {
+    state.toneForcePerMsg = toneForcePerMsgToggle.checked;
+    saveTonePrefs();
+  });
+  ttsOverrideToggle.addEventListener("change", () => {
+    state.ttsOverrideEnabled = ttsOverrideToggle.checked;
+    saveTonePrefs();
+    updateToneUi();
+  });
+  promptOverrideToggle.addEventListener("change", () => {
+    state.promptOverrideEnabled = promptOverrideToggle.checked;
+    saveTonePrefs();
+    updateToneUi();
+  });
+  ttsSpeedSlider.addEventListener("input", () => {
+    state.ttsSpeed = parseInt(ttsSpeedSlider.value, 10) / 100;
+    saveTonePrefs();
+    updateToneUi();
+  });
+  ttsStabilitySlider.addEventListener("input", () => {
+    state.ttsStability = parseInt(ttsStabilitySlider.value, 10) / 100;
+    saveTonePrefs();
+    updateToneUi();
+  });
 
-  if (captureAiOnlyToggle) {
-    captureAiOnlyToggle.addEventListener("change", () => {
-      state.captureAiOnly = captureAiOnlyToggle.checked;
-      if (!state.captureAiOnly) flushCurrentTurnCapture();
-    });
-  }
+  // AI-Only Take Capture Actions
+  captureAiOnlyToggle.addEventListener("change", () => {
+    state.captureAiOnly = captureAiOnlyToggle.checked;
+    if (!state.captureAiOnly) flushCurrentTurnCapture();
+  });
 
-  if (saveSelectedTakesBtn) {
-    saveSelectedTakesBtn.addEventListener("click", async () => {
-      const picked = capturedTakes.filter((t) => t.selected);
-      if (picked.length === 0) {
-        showError("先に保存したい AI セリフにチェックを入れてください。");
-        return;
-      }
-      showError("");
-      for (const take of picked) {
-        take.saved = true;
-        registerTakeInFixedLibrary(take);
-        await RecorderLib.saveClipToDb({
-          id: take.id,
-          text: take.text,
-          category: take.category,
-          voicePreset: take.voicePreset,
-          tonePreset: take.tonePreset,
-          sampleRate: take.sampleRate,
-          durationMs: take.durationMs,
-          wavBuffer: take.wavBuffer,
-          createdAt: take.createdAt,
-        }).catch(() => {});
-      }
-      renderCapturedTakesUi();
-      appendCaption("agent", `[保存完了] ${picked.length}件をブラウザ内固定クリップへ登録しました（次回から 0 クレジット自動再利用）`);
+  saveSelectedTakesBtn.addEventListener("click", async () => {
+    const picked = capturedTakes.filter((t) => t.selected);
+    if (picked.length === 0) {
+      showError("先に保存したい AI セリフにチェックを入れてください。");
+      return;
+    }
+    showError("");
+    for (const take of picked) {
+      await saveTakeToLibrary(take);
+    }
+    appendCaption("agent", `[保存完了] ${picked.length}件を 0cr 固定ライブラリへ登録しました（ルーティンでも使えます）`, {
+      isSystem: true,
     });
-  }
+  });
 
-  if (downloadSelectedWavBtn) {
-    downloadSelectedWavBtn.addEventListener("click", () => {
-      const picked = capturedTakes.filter((t) => t.selected);
-      if (picked.length === 0) {
-        showError("先に書き出したい AI セリフにチェックを入れてください。");
-        return;
-      }
-      showError("");
-      picked.forEach((take, idx) => {
-        const fname = RecorderLib.buildYoruNeFilename({
-          voicePreset: take.voicePreset,
-          category: take.category,
-          index: idx + 1,
-          ext: "wav",
-        });
-        setTimeout(() => {
-          triggerBlobDownload(new Blob([take.wavBuffer], { type: "audio/wav" }), fname);
-        }, idx * 250);
+  downloadSelectedWavBtn.addEventListener("click", () => {
+    const picked = capturedTakes.filter((t) => t.selected);
+    if (picked.length === 0) {
+      showError("先に書き出したい AI セリフにチェックを入れてください。");
+      return;
+    }
+    showError("");
+    picked.forEach((take, idx) => {
+      const fname = RecorderLib.buildYoruNeFilename({
+        voicePreset: take.voicePreset,
+        category: take.category,
+        index: idx + 1,
+        ext: "wav",
       });
+      setTimeout(() => triggerBlobDownload(new Blob([take.wavBuffer], { type: "audio/wav" }), fname), idx * 250);
     });
-  }
+  });
 
-  if (exportYoruNeBundleBtn) {
-    exportYoruNeBundleBtn.addEventListener("click", () => {
-      const picked = capturedTakes.filter((t) => t.selected);
-      const source = picked.length > 0 ? picked : capturedTakes.filter((t) => t.saved);
-      if (source.length === 0) {
-        showError("書き出すセリフを選択（または固定保存）してください。");
-        return;
-      }
-      showError("");
-      const charSlug = exportCharSlugSelect ? exportCharSlugSelect.value : "shizuku";
-      const bundle = RecorderLib.buildYoruNePresetBundle(source, {
-        tenantSlug: "yorune",
-        characterSlug: charSlug,
-      });
-      triggerBlobDownload(
-        new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }),
-        `yorune_${charSlug}_clips_manifest.json`
-      );
-      if (bundle.supabase_sql) {
-        setTimeout(() => {
-          triggerBlobDownload(
-            new Blob([bundle.supabase_sql], { type: "text/plain; charset=utf-8" }),
-            `yorune_${charSlug}_asmr_clips.sql`
-          );
-        }, 280);
-      }
+  exportYoruNeBundleBtn.addEventListener("click", () => {
+    const picked = capturedTakes.filter((t) => t.selected);
+    const source = picked.length > 0 ? picked : capturedTakes.filter((t) => t.saved);
+    if (source.length === 0) {
+      showError("書き出すセリフを選択（または保存）してください。");
+      return;
+    }
+    showError("");
+    const charSlug = exportCharSlugSelect ? exportCharSlugSelect.value : "shizuku";
+    const bundle = RecorderLib.buildYoruNePresetBundle(source, {
+      tenantSlug: "yorune",
+      characterSlug: charSlug,
     });
-  }
+    triggerBlobDownload(
+      new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }),
+      `yorune_${charSlug}_clips_manifest.json`
+    );
+    if (bundle.supabase_sql) {
+      setTimeout(() => {
+        triggerBlobDownload(
+          new Blob([bundle.supabase_sql], { type: "text/plain; charset=utf-8" }),
+          `yorune_${charSlug}_asmr_clips.sql`
+        );
+      }, 280);
+    }
+  });
 
+  // Resize handler for crisp canvas DPR
+  window.addEventListener("resize", () => {
+    if (spatialRenderer && state.screen === "call") spatialRenderer.syncCanvasSize();
+  });
+
+  // --- Initial Boot ---
   loadTonePrefs();
+  setMode("left");
   updateVoiceUi();
   updateToneUi();
   updateTalkButtonUi();
   updateFixedClipsSummaryUi();
+  updateProfileRoutineCard();
+  renderRoutineList();
+  renderRoutineBuilderSteps();
   updateUsageUi();
   loadSavedTakesFromDb();
 
-  // --- Animation & Spatial Update Loop ---
-  function describePosition(x, z) {
-    const side = Math.abs(x) < 0.08 ? "中央" : x < 0 ? "左耳側" : "右耳側";
-    const fb = z < -0.18 ? "やや前" : z > 0.16 ? "やや後ろ" : "真横";
-    return `${side}・${fb}`;
-  }
-
+  // --- 60fps Spatial Visual & Binaural Update Loop ---
   let lastFrameTs = performance.now();
 
   function renderLoop(ts) {
@@ -2729,9 +3721,9 @@
 
     applySpatialToAudio();
 
-    const dist = Math.hypot(state.x, state.z);
-    posLabel.textContent = `位置: ${describePosition(state.x, state.z)}`;
-    distLabel.textContent = `距離: ${dist.toFixed(2)}m`;
+    if (posLabel && SpatialVisualLib) {
+      posLabel.textContent = SpatialVisualLib.describeSoftPosition(state.x, state.z);
+    }
 
     let energy = 0;
     if (analyser && analyserBins) {
@@ -2741,96 +3733,24 @@
       energy = sum / (32 * 255);
     }
 
-    drawSpatialPad(energy);
-    requestAnimationFrame(renderLoop);
-  }
-
-  function drawSpatialPad(energy) {
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const maxR = 1.15;
-    const scale = (w * 0.45) / maxR;
-
-    ctx2d.clearRect(0, 0, w, h);
-
-    const bgGrad = ctx2d.createRadialGradient(cx, cy, 20, cx, cy, w * 0.5);
-    bgGrad.addColorStop(0, "#14192b");
-    bgGrad.addColorStop(1, "#090b12");
-    ctx2d.fillStyle = bgGrad;
-    ctx2d.fillRect(0, 0, w, h);
-
-    ctx2d.strokeStyle = "rgba(255, 255, 255, 0.06)";
-    ctx2d.lineWidth = 2;
-    for (const rMeters of [0.32, 0.68, 1.05]) {
-      ctx2d.beginPath();
-      ctx2d.arc(cx, cy, rMeters * scale, 0, Math.PI * 2);
-      ctx2d.stroke();
+    if (spatialRenderer && state.screen === "call") {
+      const isPlaying = activeSources.length > 0 || Boolean(activeFixedClipSource) || state.testRunning;
+      const isDimmed = document.body.classList.contains("sleep-dim");
+      spatialRenderer.render({
+        x: state.x,
+        z: state.z,
+        energy,
+        timeSec: ts / 1000,
+        dt,
+        accentHex: state.accentHex,
+        isPlaying,
+        isDimmed,
+        isDragging: state.isDragging,
+        reducedMotion: state.reducedMotion,
+      });
     }
 
-    ctx2d.beginPath();
-    ctx2d.moveTo(cx, 24);
-    ctx2d.lineTo(cx, h - 24);
-    ctx2d.moveTo(24, cy);
-    ctx2d.lineTo(w - 24, cy);
-    ctx2d.stroke();
-
-    ctx2d.fillStyle = "rgba(180, 192, 224, 0.45)";
-    ctx2d.font = "600 22px -apple-system, sans-serif";
-    ctx2d.textAlign = "center";
-    ctx2d.fillText("L", 34, cy + 8);
-    ctx2d.fillText("R", w - 34, cy + 8);
-    ctx2d.font = "500 18px -apple-system, sans-serif";
-    ctx2d.fillText("前", cx, 36);
-    ctx2d.fillText("後ろ", cx, h - 18);
-
-    // Listener head silhouette
-    ctx2d.fillStyle = "#1b2136";
-    ctx2d.strokeStyle = "rgba(139, 156, 246, 0.35)";
-    ctx2d.lineWidth = 3;
-    ctx2d.beginPath();
-    ctx2d.moveTo(cx - 10, cy - 34);
-    ctx2d.lineTo(cx, cy - 48);
-    ctx2d.lineTo(cx + 10, cy - 34);
-    ctx2d.closePath();
-    ctx2d.fill();
-    ctx2d.beginPath();
-    ctx2d.ellipse(cx - 38, cy, 8, 15, 0, 0, Math.PI * 2);
-    ctx2d.ellipse(cx + 38, cy, 8, 15, 0, 0, Math.PI * 2);
-    ctx2d.fill();
-    ctx2d.beginPath();
-    ctx2d.arc(cx, cy, 36, 0, Math.PI * 2);
-    ctx2d.fill();
-    ctx2d.stroke();
-
-    const ox = cx + state.x * scale;
-    const oy = cy + state.z * scale;
-    const pulse = 26 + energy * 48;
-
-    const orbGlow = ctx2d.createRadialGradient(ox, oy, 4, ox, oy, pulse * 2.2);
-    orbGlow.addColorStop(0, "rgba(154, 171, 255, 0.85)");
-    orbGlow.addColorStop(0.45, "rgba(139, 156, 246, 0.28)");
-    orbGlow.addColorStop(1, "rgba(139, 156, 246, 0)");
-    ctx2d.fillStyle = orbGlow;
-    ctx2d.beginPath();
-    ctx2d.arc(ox, oy, pulse * 2.2, 0, Math.PI * 2);
-    ctx2d.fill();
-
-    ctx2d.save();
-    ctx2d.setLineDash([6, 6]);
-    ctx2d.strokeStyle = "rgba(154, 171, 255, 0.35)";
-    ctx2d.lineWidth = 2;
-    ctx2d.beginPath();
-    ctx2d.moveTo(cx, cy);
-    ctx2d.lineTo(ox, oy);
-    ctx2d.stroke();
-    ctx2d.restore();
-
-    ctx2d.fillStyle = state.connected ? "#b9c7ff" : "#8b9cf6";
-    ctx2d.beginPath();
-    ctx2d.arc(ox, oy, 18 + energy * 10, 0, Math.PI * 2);
-    ctx2d.fill();
+    requestAnimationFrame(renderLoop);
   }
 
   requestAnimationFrame(renderLoop);

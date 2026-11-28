@@ -2,19 +2,20 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#05060a" />
+  <meta name="theme-color" content="#05060c" />
   <link rel="manifest" href="./manifest.json" />
-  <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <title>YoruNe Lab — Binaural Sleep Agent</title>
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
-<body>
+<body class="view-profile">
+  <!-- AES-256-GCM Passcode Lock Overlay -->
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
     <form id="lockForm" class="lock-card">
-      <div class="lock-icon">🌙</div>
-      <h2 class="lock-title">Binaural Sleep Agent</h2>
+      <div class="lock-icon">☾</div>
+      <h2 class="lock-title">YoruNe Lab</h2>
       <p class="lock-desc">パスコードを入力してロックを解除してください</p>
       <input
         id="passcodeInput"
@@ -30,326 +31,446 @@
         <span>この端末でロック解除を記憶する</span>
       </label>
       <div id="lockError" class="lock-error"></div>
-      <button id="unlockBtn" class="call-btn lock-btn" type="submit">ロック解除</button>
+      <button id="unlockBtn" class="primary-btn full-width" type="submit">ロック解除</button>
     </form>
   </div>
 
-  <main class="app">
-    <header class="header">
-      <div class="title-wrap">
-        <h1 class="title">Binaural Sleep Agent</h1>
-        <div class="status-line">
-          <span id="statusDot" class="dot"></span>
-          <span id="statusText">待機中（イヤホン推奨）</span>
-          <span id="timerBadge"></span>
+  <!-- GPU-Composited Viewport Left / Right Ear-Proximity Edge Glows -->
+  <div id="edgeGlowL" class="edge-glow edge-glow-l" aria-hidden="true"></div>
+  <div id="edgeGlowR" class="edge-glow edge-glow-r" aria-hidden="true"></div>
+
+  <!-- Global Error Toast Banner -->
+  <div id="errorBanner" class="error-banner" role="alert"></div>
+
+  <!-- =======================================================================
+       SCREEN 1: YoruNe-Style Pre-Call Hub (Clean + Voice/Routine/Clip Access)
+       ======================================================================= -->
+  <section id="profileView" class="screen-view profile-shell" aria-label="ホーム">
+    <header class="nav-bar">
+      <button id="lockBtn" class="nav-link" type="button">ロック</button>
+      <span class="nav-brand">YoruNe Lab</span>
+      <button id="openTestTopBtn" class="nav-link" type="button">テスト/設定</button>
+    </header>
+
+    <!-- Circular Breathing Avatar (Tap to swap local IndexedDB image) -->
+    <div class="profile-hero">
+      <button id="profileAvatarTap" class="profile-avatar-ring" type="button" title="タップして端末内の画像へ変更">
+        <div id="profilePortraitDefault" class="avatar-default">
+          <span class="avatar-glyph">☾</span>
         </div>
+        <img id="profilePortraitImg" class="avatar-img hidden" alt="パートナー画像" />
+        <span class="avatar-cam-badge" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </span>
+      </button>
+      <h1 id="profileVoiceTitle" class="profile-name">Agent標準</h1>
+      <p id="profileStatusSub" class="profile-status">イヤホン推奨 · 3D耳元バイノーラル待機中</p>
+    </div>
+
+    <!-- 4-Action Horizontal Strip (Call primary, Routine, Ear Menu, Test Lab) -->
+    <div class="profile-action-strip" aria-label="メインアクション">
+      <button id="callBtn" class="action-tile primary-tile" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+        <span>通話</span>
+      </button>
+
+      <button id="openRoutineSheetBtn" class="action-tile" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+          <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+        </svg>
+        <span>ルーティン</span>
+      </button>
+
+      <button id="profileAsmrBtn" class="action-tile" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.5"/>
+          <path d="M12 3v2.5M12 18.5V21M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M3 12h2.5M18.5 12H21"/>
+        </svg>
+        <span>耳元</span>
+      </button>
+
+      <button id="openTestSheetBtn" class="action-tile" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>
+        </svg>
+        <span>テスト</span>
+      </button>
+    </div>
+
+    <!-- Grouped OLED Hub Card -->
+    <div class="grouped-card">
+      <!-- Voice Dropdown -->
+      <div class="group-row">
+        <div class="group-row-head">
+          <label class="group-label" for="voiceSelect">声の切り替え</label>
+          <span id="voiceActiveLabel" class="tiny-badge">Agent標準</span>
+        </div>
+        <select id="voiceSelect" class="clean-select">
+          <option value="default">Agent標準</option>
+          <option value="toru_v3">toru_v3 (仮: toru_v2)</option>
+          <option value="akari_v2">akari_v2</option>
+          <option value="natori_v1">natori_v1</option>
+          <option value="hochi_1">hochi_1</option>
+          <option value="rika_v1">rika_v1</option>
+        </select>
       </div>
-      <div class="header-actions">
-        <button id="lockBtn" class="icon-btn" type="button">ロック</button>
-        <button id="dimBtn" class="icon-btn" type="button">暗くする</button>
+
+      <!-- 1-Tap Selected Routine Start -->
+      <button id="profileRoutineStartRow" class="group-row clickable" type="button">
+        <div class="group-row-main">
+          <span class="group-label">今夜のルーティン（1タップ開始）</span>
+          <strong id="profileRoutineName" class="group-value">仕事おつかれ・0円寝落ちコース</strong>
+          <span id="profileRoutineMeta" class="group-sub">30分 · 保存クリップ優先</span>
+        </div>
+        <span class="row-cta">▶ 開始</span>
+      </button>
+
+      <!-- 1-Tap Local Fixed Clips / Saved Takes Summary -->
+      <div class="group-row clickable-wrap">
+        <button id="profileClipsPickerBtn" class="group-row-btn" type="button">
+          <div class="group-row-main">
+            <span class="group-label">保存テイク ＆ ローカル固定音声 (0cr)</span>
+            <strong id="profileClipsStatus" class="group-value">0本（MP3読込 or 通話から★保存）</strong>
+          </div>
+          <span class="row-cta">MP3読込</span>
+        </button>
+      </div>
+
+      <!-- Last Usage & Free Spatial Test Row -->
+      <button id="profileUsageRow" class="group-row clickable" type="button">
+        <div class="group-row-main">
+          <span class="group-label">トークン計測 · トーン設定</span>
+          <strong id="profileUsageLine" class="group-value">待機中 · トーン: 標準</strong>
+        </div>
+        <span class="row-chevron">開く ›</span>
+      </button>
+    </div>
+
+    <div class="profile-footer-actions">
+      <button id="testAudioBtn" class="ghost-btn full-width" type="button">立体音響テスト（無料・0クレジット）</button>
+    </div>
+
+    <input id="avatarFileInput" type="file" accept="image/*" class="sr-only" />
+    <input id="quickFixedClipsInput" type="file" accept="audio/*" multiple class="sr-only" />
+  </section>
+
+  <!-- =======================================================================
+       SCREEN 2 & 3: Full-Bleed OLED Call Screen (YoruNe Phase 1-3 + Live Chat)
+       ======================================================================= -->
+  <section id="callView" class="screen-view call-shell hidden" aria-label="おやすみ通話画面">
+    <header class="call-topbar">
+      <button id="backToProfileBtn" class="call-back-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>戻る</span>
+      </button>
+
+      <div class="call-top-right">
+        <button id="callTopUsagePill" class="usage-top-pill" type="button" title="テスト・採取・トークン詳細を開く">
+          <span id="callTopUsageText">0cr 待機</span>
+        </button>
+        <button id="dimToggleBtn" class="call-mini-icon" type="button" title="おやすみ減光" aria-label="おやすみ減光">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
       </div>
     </header>
 
-    <div id="errorBanner" class="error-banner" role="alert"></div>
-
-    <section class="voice-card" aria-label="声の切り替え">
-      <div class="voice-header">
-        <label class="mode-title" for="voiceSelect">声の切り替え</label>
-        <span id="voiceActiveLabel" class="voice-badge">Agent標準</span>
+    <!-- Center Full-Bleed Spatial Stage (Compacts smoothly when in-call chat is open) -->
+    <div id="callCenterStage" class="call-center-stage">
+      <div class="stage-canvas-box" id="stageWrap">
+        <div class="call-avatar-halo" id="callAvatarHalo">
+          <div id="avatarRimLight" class="avatar-rim-light" aria-hidden="true"></div>
+          <div class="call-avatar-frame" id="portraitFrame">
+            <div id="portraitDefault" class="avatar-default">
+              <span class="avatar-glyph">☾</span>
+            </div>
+            <img id="portraitImg" class="avatar-img hidden" alt="パートナー画像" />
+            <div class="portrait-vignette"></div>
+          </div>
+        </div>
+        <canvas id="spatialCanvas" width="680" height="680"></canvas>
       </div>
-      <select id="voiceSelect" class="voice-select">
-        <option value="default">Agent標準</option>
-        <option value="toru_v3">toru_v3 (仮: toru_v2)</option>
-        <option value="akari_v2">akari_v2</option>
-        <option value="natori_v1">natori_v1</option>
-        <option value="hochi_1">hochi_1</option>
-        <option value="rika_v1">rika_v1</option>
-      </select>
+
+      <h2 id="callVoiceName" class="caller-name">Agent標準</h2>
+      <div class="caller-timer-row">
+        <span id="signalBars" class="signal-bars hidden" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span id="statusText" class="caller-timer">待機中</span>
+        <span id="timerBadge" class="caller-timer"></span>
+      </div>
+    </div>
+
+    <!-- Always-Open Translucent In-Call Chat Panel (with 1-tap ★ Save & Mic toggle) -->
+    <section id="inCallChatPanel" class="incall-chat-panel hidden" aria-label="通話中チャット">
+      <div class="incall-chat-head">
+        <span>通話チャット（AI吹き出しの ★ で即0cr保存）</span>
+        <button id="closeInCallChatBtn" class="mini-x-btn" type="button" aria-label="チャットを閉じる">✕</button>
+      </div>
+      <div id="captionBox" class="incall-chat-log" aria-live="polite">
+        <div class="chat-hint">通話中・ルーティン中も開いたまま会話できます。</div>
+      </div>
+      <form id="textChatForm" class="incall-chat-form">
+        <button id="talkBtn" class="mic-pill-btn" type="button" title="マイク入力（Bluetoothステレオ維持）">🎤</button>
+        <input id="textChatInput" type="text" placeholder="ひとこと送る…" autocomplete="off" />
+        <button id="textChatSend" class="send-pill-btn" type="submit">送信</button>
+      </form>
     </section>
 
-    <details class="tone-card" open>
-      <summary class="tone-summary">
-        <span class="mode-title">会話トーン・話し方カスタム（通話中リアルタイム変更OK）</span>
-        <span id="toneAppliedBadge" class="voice-badge">標準</span>
-      </summary>
-      <div class="tone-body">
-        <div class="tone-preset-grid" aria-label="会話トーンプリセット">
-          <button class="tone-pill active" data-tone="default" type="button">標準</button>
-          <button class="tone-pill" data-tone="whisper_sleep" type="button">超ささやき</button>
-          <button class="tone-pill" data-tone="downer_calm" type="button">ダウナー脱力</button>
-          <button class="tone-pill" data-tone="sweet_pamper" type="button">甘々よしよし</button>
-          <button class="tone-pill" data-tone="energetic_close" type="button">明るめ雑談</button>
-          <button class="tone-pill" data-tone="cool_adult" type="button">落ち着き大人</button>
-          <button class="tone-pill" data-tone="playful_tease" type="button">小悪魔耳元</button>
-          <button class="tone-pill" data-tone="storyteller" type="button">朗読・子守唄</button>
+    <!-- Bottom Zone: 1-Line Frosted Status Pill + Single-Row 4 Circular Controls -->
+    <div class="call-bottom-zone">
+      <div class="status-pill-row">
+        <button id="callStatusPill" class="frosted-status-pill" type="button">
+          <span id="posLabel">左耳のすぐそば</span>
+          <span class="pill-sep">·</span>
+          <span id="contextMoodBadge">寝息・吐息</span>
+        </button>
+        <button id="routineNextStepBtn" class="skip-step-pill hidden" type="button">次へ ›</button>
+      </div>
+
+      <!-- Active Call: Single Row of 4 Circular Buttons -->
+      <div id="activeCallDock" class="tg-dock-row">
+        <button id="cyclePosBtn" class="tg-action" type="button">
+          <span class="tg-circle">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+            </svg>
+          </span>
+          <span id="cyclePosLabel" class="tg-label">左耳</span>
+        </button>
+
+        <button id="openAsmrSheetBtn" class="tg-action" type="button">
+          <span class="tg-circle">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.5"/>
+              <path d="M12 3v2.5M12 18.5V21M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M3 12h2.5M18.5 12H21"/>
+            </svg>
+          </span>
+          <span class="tg-label">耳元</span>
+        </button>
+
+        <button id="toggleChatBtn" class="tg-action" type="button">
+          <span class="tg-circle">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+          <span class="tg-label">チャット</span>
+        </button>
+
+        <button id="endCallBtn" class="tg-action" type="button">
+          <span class="tg-circle tg-end-circle">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </span>
+          <span class="tg-label">終了</span>
+        </button>
+      </div>
+
+      <!-- Call Ended Actions -->
+      <div id="endedCallDock" class="ended-actions hidden">
+        <button id="recallBtn" class="primary-btn" type="button">もう一度かける</button>
+        <button id="endedBackBtn" class="ghost-btn" type="button">ホームへ戻る</button>
+      </div>
+    </div>
+
+    <div id="sleepDimHint" class="sleep-dim-hint" aria-hidden="true">画面をタップして復帰（誤終了防止）</div>
+  </section>
+
+  <!-- =======================================================================
+       SHEET 1: Hybrid Bedtime Routines (Built-in + Saved Clips Custom Builder)
+       ======================================================================= -->
+  <div id="routineSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="おやすみルーティン">
+    <div class="sheet-card">
+      <div class="sheet-drag-zone">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2>おやすみルーティン</h2>
+          <button class="sheet-close-btn" data-close-sheet="routineSheet" type="button" aria-label="閉じる">✕</button>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <div id="routineList" class="routine-list"></div>
+
+        <div class="sheet-group">
+          <div class="sheet-group-title">保存テイク・AI会話からカスタム作成（最大4ステップ）</div>
+          <div class="field">
+            <label for="routineNameInput">ルーティン名</label>
+            <input id="routineNameInput" type="text" maxlength="32" placeholder="例: しずく神テイク 0円コース" autocomplete="off" />
+          </div>
+          <div id="routineBuilderSteps" class="builder-steps"></div>
+          <div class="sheet-btn-row">
+            <button id="addRoutineStepBtn" class="ghost-btn" type="button">+ ステップ追加</button>
+            <button id="saveRoutineBtn" class="primary-btn" type="button">ルーティンを保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       SHEET 2: Ear-Close Menu & Spatial Movement
+       ======================================================================= -->
+  <div id="asmrSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="耳元メニュー">
+    <div class="sheet-card">
+      <div class="sheet-drag-zone">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2>耳元リクエスト ＆ 動き方</h2>
+          <button class="sheet-close-btn" data-close-sheet="asmrSheet" type="button" aria-label="閉じる">✕</button>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <div class="sheet-group">
+          <div class="sheet-group-title">耳元の位置・動き方</div>
+          <div class="preset-grid">
+            <button class="pill active" data-mode="left" type="button">左耳そば</button>
+            <button class="pill" data-mode="right" type="button">右耳そば</button>
+            <button class="pill" data-mode="center" type="button">正面ちかく</button>
+            <button class="pill" data-mode="drift" type="button">枕元ゆらぎ</button>
+            <button class="pill" data-mode="per-turn" type="button">発話ごと移動</button>
+            <button class="pill" data-mode="behind" type="button">耳のうしろ</button>
+          </div>
         </div>
 
-        <div class="tone-sliders">
-          <div class="field">
-            <div class="field-row">
-              <label for="toneWhisperSlider">ささやき度・声量</label>
-              <span id="toneWhisperVal">やわらか会話声</span>
+        <div class="sheet-group">
+          <div class="sheet-group-title">今すぐ耳元リクエスト（●＝保存固定音声あり・0cr）</div>
+          <div class="cue-grid">
+            <button class="cue-btn" data-cue="breath" type="button">吐息・寝息</button>
+            <button class="cue-btn" data-cue="koshi" type="button">こしこし</button>
+            <button class="cue-btn" data-cue="sasu" type="button">さすさす</button>
+            <button class="cue-btn" data-cue="kiss" type="button">キス音・ちゅ</button>
+            <button class="cue-btn" data-cue="hum" type="button">しー・鼻歌</button>
+            <button class="cue-btn" data-cue="yawn" type="button">あくび・ふふ</button>
+          </div>
+          <label class="toggle-row">
+            <span>無音時の自動リラックス再生</span>
+            <input id="autoStreamToggle" type="checkbox" checked />
+          </label>
+          <label class="toggle-row">
+            <span>会話の流れに合わせて ASMR・位置を連動</span>
+            <input id="contextLinkToggle" type="checkbox" checked />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       SHEET 3: Prototype Test, Capture, Tone, Token Monitor & Detailed Settings
+       ======================================================================= -->
+  <div id="testSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="テスト・採取・詳細設定">
+    <div class="sheet-card">
+      <div class="sheet-drag-zone">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2>テスト ＆ 採取ラボ</h2>
+          <button class="sheet-close-btn" data-close-sheet="testSheet" type="button" aria-label="閉じる">✕</button>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <!-- 1. Token & Cost Monitor -->
+        <div class="sheet-group">
+          <div class="group-row-head">
+            <span class="sheet-group-title">通話トークン・消費モニター</span>
+            <span id="usageStateBadge" class="tiny-badge">待機中</span>
+          </div>
+          <div class="usage-grid">
+            <div class="usage-cell">
+              <span class="usage-label">推定トークン合計</span>
+              <strong id="usageTokensTotal" class="usage-val">0 tok</strong>
+              <span id="usageTokensSplit" class="usage-sub">入 0 / 出 0</span>
             </div>
+            <div class="usage-cell">
+              <span class="usage-label">通話時間 / AI音声</span>
+              <strong id="usageElapsed" class="usage-val">00:00</strong>
+              <span id="usageAudioSec" class="usage-sub">音声 00:00</span>
+            </div>
+            <div class="usage-cell">
+              <span class="usage-label">TTS文字 / ターン</span>
+              <strong id="usageTtsChars" class="usage-val">0 文字</strong>
+              <span id="usageTurns" class="usage-sub">自動 0 / 会話 0</span>
+            </div>
+            <div class="usage-cell">
+              <span class="usage-label">推定コスト目安</span>
+              <strong id="usageCostYen" class="usage-val">¥0.0</strong>
+              <span id="usageSavedClips" class="usage-sub">固定節約 0回</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Conversation Tone Customizer -->
+        <div class="sheet-group">
+          <div class="group-row-head">
+            <span class="sheet-group-title">会話トーン・話し方カスタム（通話中即反映）</span>
+            <span id="toneAppliedBadge" class="tiny-badge">標準</span>
+          </div>
+          <div class="tone-preset-grid">
+            <button class="tone-pill active" data-tone="default" type="button">標準</button>
+            <button class="tone-pill" data-tone="whisper_sleep" type="button">超ささやき</button>
+            <button class="tone-pill" data-tone="downer_calm" type="button">ダウナー脱力</button>
+            <button class="tone-pill" data-tone="sweet_pamper" type="button">甘々よしよし</button>
+            <button class="tone-pill" data-tone="energetic_close" type="button">明るめ雑談</button>
+            <button class="tone-pill" data-tone="cool_adult" type="button">落ち着き大人</button>
+            <button class="tone-pill" data-tone="playful_tease" type="button">小悪魔耳元</button>
+            <button class="tone-pill" data-tone="storyteller" type="button">朗読・子守唄</button>
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="toneWhisperSlider">ささやき度・声量</label><span id="toneWhisperVal">やわらか会話声</span></div>
             <input id="toneWhisperSlider" type="range" min="0" max="100" value="50" />
           </div>
           <div class="field">
-            <div class="field-row">
-              <label for="toneTempoSlider">テンポ・間合い</label>
-              <span id="toneTempoVal">自然</span>
-            </div>
+            <div class="field-row"><label for="toneTempoSlider">テンポ・間合い</label><span id="toneTempoVal">自然</span></div>
             <input id="toneTempoSlider" type="range" min="0" max="100" value="40" />
           </div>
           <div class="field">
-            <div class="field-row">
-              <label for="toneWarmthSlider">距離感・甘さ</label>
-              <span id="toneWarmthVal">穏やか寄り添い</span>
-            </div>
+            <div class="field-row"><label for="toneWarmthSlider">距離感・甘さ</label><span id="toneWarmthVal">穏やか寄り添い</span></div>
             <input id="toneWarmthSlider" type="range" min="0" max="100" value="60" />
           </div>
-        </div>
-
-        <div class="tone-custom-row">
-          <input
-            id="customToneInput"
-            type="text"
-            maxlength="160"
-            placeholder="自由演出メモ（例: 関西弁で / 泣きそうに / ハイテンションで / 吐息多め）"
-            autocomplete="off"
-          />
-          <button id="applyToneBtn" class="mini-btn" type="button">即反映</button>
-        </div>
-        <label class="lock-remember" style="margin-top: 2px;">
-          <input id="toneForcePerMsgToggle" type="checkbox" checked />
-          <span>強反映: Audio Tags（[whispers]/[excited]/[giggles]等）とトーンを送信ごとに強制適用</span>
-        </label>
-      </div>
-    </details>
-
-    <section class="pad-card" aria-label="バイノーラル定位パッド">
-      <div class="pad-wrap">
-        <canvas id="spatialCanvas" width="620" height="620"></canvas>
-      </div>
-      <div class="coord-readout">
-        <span id="posLabel">位置: 左耳側・真横</span>
-        <span id="distLabel">距離: 0.28m</span>
-      </div>
-      <div class="preset-grid">
-        <button class="pill active" data-mode="left" type="button">左耳そば</button>
-        <button class="pill" data-mode="right" type="button">右耳そば</button>
-        <button class="pill" data-mode="center" type="button">正面ちかく</button>
-        <button class="pill" data-mode="drift" type="button">枕元ゆらぎ</button>
-        <button class="pill" data-mode="per-turn" type="button">発話ごと移動</button>
-        <button class="pill" data-mode="behind" type="button">耳のうしろ</button>
-      </div>
-    </section>
-
-    <section class="mode-banner">
-      <div class="mode-row">
-        <span class="mode-title">無音時 ASMR 自動リラックス（寝息・吐息・オノマトペ）</span>
-        <label class="switch">
-          <input id="autoStreamToggle" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="context-bar">
-        <span id="contextMoodBadge" class="context-badge">文脈連動: 待機中（寝息・吐息）</span>
-        <label class="context-toggle">
-          <input id="contextLinkToggle" type="checkbox" checked />
-          <span>会話連動</span>
-        </label>
-      </div>
-      <p class="mode-desc">会話の流れや左右の指定に合わせて ASMR と定位を出し分けます。固定クリップを読み込むと通話中も 0 クレジットでシームレスに繋ぎます。</p>
-      <div class="cue-grid" aria-label="耳元リクエスト">
-        <button class="cue-btn" data-cue="breath" type="button">吐息・寝息</button>
-        <button class="cue-btn" data-cue="koshi" type="button">こしこし</button>
-        <button class="cue-btn" data-cue="sasu" type="button">さすさす</button>
-        <button class="cue-btn" data-cue="kiss" type="button">キス音・ちゅ</button>
-        <button class="cue-btn" data-cue="hum" type="button">しー・鼻歌</button>
-        <button class="cue-btn" data-cue="yawn" type="button">あくび・ふふ</button>
-      </div>
-    </section>
-
-    <section class="mode-banner">
-      <div class="mode-row">
-        <span class="mode-title">Bluetooth ステレオ維持（マイク自動OFF）</span>
-        <label class="switch">
-          <input id="stereoSafeToggle" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <p class="mode-desc">ON で通常時は A2DP ステレオを維持し、「話す」を押した時だけマイク入力します。</p>
-    </section>
-
-    <section class="call-bar">
-      <button id="callBtn" class="call-btn" type="button">おやすみ通話を開始</button>
-      <button id="talkBtn" class="mute-btn" type="button">話す (待機)</button>
-    </section>
-
-    <section class="sub-actions">
-      <button id="testAudioBtn" class="sub-btn" type="button">立体音響テスト（無料）</button>
-      <button id="toggleCaptionBtn" class="sub-btn" type="button">字幕: 表示</button>
-    </section>
-
-    <form id="textChatForm" class="text-chat-bar">
-      <input id="textChatInput" type="text" placeholder="テキストで話しかける（マイク不使用・完全ステレオ維持）" autocomplete="off" />
-      <button id="textChatSend" type="submit">送信</button>
-    </form>
-
-    <section id="captionBox" class="caption-box" aria-live="polite">
-      <div style="opacity: 0.65;">通話を開始すると、無言のあいだ自動で寝息・吐息・オノマトペを囁きます。上のリクエストボタンで今すぐ鳴らすこともできます。</div>
-    </section>
-
-    <section id="usageCard" class="usage-card" aria-label="通話トークン・消費モニター">
-      <div class="usage-header">
-        <span class="mode-title">通話トークン・消費モニター（試作計測）</span>
-        <span id="usageStateBadge" class="usage-badge">待機中</span>
-      </div>
-      <div class="usage-grid">
-        <div class="usage-cell">
-          <span class="usage-label">推定トークン合計</span>
-          <strong id="usageTokensTotal" class="usage-val">0 tok</strong>
-          <span id="usageTokensSplit" class="usage-sub">入 0 / 出 0</span>
-        </div>
-        <div class="usage-cell">
-          <span class="usage-label">通話時間 / AI音声</span>
-          <strong id="usageElapsed" class="usage-val">00:00</strong>
-          <span id="usageAudioSec" class="usage-sub">音声 00:00</span>
-        </div>
-        <div class="usage-cell">
-          <span class="usage-label">TTS文字 / ターン</span>
-          <strong id="usageTtsChars" class="usage-val">0 文字</strong>
-          <span id="usageTurns" class="usage-sub">自動 0 / 会話 0</span>
-        </div>
-        <div class="usage-cell">
-          <span class="usage-label">推定コスト目安</span>
-          <strong id="usageCostYen" class="usage-val">¥0.0</strong>
-          <span id="usageSavedClips" class="usage-sub">固定節約 0回</span>
-        </div>
-      </div>
-    </section>
-
-    <details id="captureCard" class="capture-card" open>
-      <summary class="tone-summary">
-        <span class="mode-title">AI返答テイク採取・保存（0cr再利用 ＆ YoruNeプリセット化）</span>
-        <span id="captureSummaryBadge" class="voice-badge">採取 0 / 保存 0</span>
-      </summary>
-      <div class="capture-body">
-        <div class="capture-top-row">
-          <label class="lock-remember">
-            <input id="captureAiOnlyToggle" type="checkbox" checked />
-            <span>ElevenLabs 返答音声のみ自動記録（マイク非録音）</span>
+          <div class="tone-custom-row">
+            <input id="customToneInput" type="text" maxlength="160" placeholder="自由演出メモ（例: 関西弁 / ハイテンション）" autocomplete="off" />
+            <button id="applyToneBtn" class="mini-btn" type="button">即反映</button>
+          </div>
+          <label class="toggle-row">
+            <span>強反映（Audio Tags と自然な会話ルールを送信ごと適用）</span>
+            <input id="toneForcePerMsgToggle" type="checkbox" checked />
           </label>
-          <select id="exportCharSlugSelect" class="mini-select" aria-label="YoruNe書出先キャラ">
-            <option value="shizuku">YoruNe: しずく</option>
-            <option value="hinata">YoruNe: ひなた</option>
-            <option value="ren">YoruNe: れん</option>
-          </select>
         </div>
 
-        <div class="capture-actions">
-          <button id="saveSelectedTakesBtn" class="mini-btn" type="button">選択を固定保存 (0cr再利用)</button>
-          <button id="downloadSelectedWavBtn" class="mini-btn" type="button">選択WAV書出</button>
-          <button id="exportYoruNeBundleBtn" class="mini-btn" type="button">YoruNe用JSON/SQL書出</button>
-        </div>
-
-        <div id="capturedTakesList" class="takes-list">
-          <div class="hint">通話中に ElevenLabs が返答すると、AI 音声だけがここに1ターンずつ溜まります。良いセリフを選んで保存すると次回から 0 クレジットで再利用＆YoruNe へ転用できます。</div>
-        </div>
-      </div>
-    </details>
-
-    <details class="settings">
-      <summary>詳細設定（ID 設定・間隔・音質・タイマー）</summary>
-      <div class="settings-body">
-        <div class="field">
-          <div class="field-row">
-            <label for="agentIdInput">ElevenLabs Agent ID</label>
+        <!-- 3. AI-Only Turn Take Capture & YoruNe Export -->
+        <div class="sheet-group">
+          <div class="group-row-head">
+            <span class="sheet-group-title">AI返答テイク採取・保存（0cr再利用 ＆ YoruNe書出）</span>
+            <span id="captureSummaryBadge" class="tiny-badge">採取 0 / 保存 0</span>
           </div>
-          <input
-            id="agentIdInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
+          <div class="capture-top-row">
+            <label class="toggle-row" style="flex:1;">
+              <span>AI返答音声のみ自動記録（マイク非録音）</span>
+              <input id="captureAiOnlyToggle" type="checkbox" checked />
+            </label>
+            <select id="exportCharSlugSelect" class="mini-select" aria-label="書出先キャラ">
+              <option value="shizuku">YoruNe: しずく</option>
+              <option value="hinata">YoruNe: ひなた</option>
+              <option value="ren">YoruNe: れん</option>
+            </select>
+          </div>
+          <div class="capture-actions">
+            <button id="saveSelectedTakesBtn" class="mini-btn" type="button">選択を固定保存(0cr)</button>
+            <button id="downloadSelectedWavBtn" class="mini-btn" type="button">選択WAV書出</button>
+            <button id="exportYoruNeBundleBtn" class="mini-btn" type="button">YoruNe JSON/SQL</button>
+          </div>
+          <div id="capturedTakesList" class="takes-list">
+            <div class="hint">通話中の AI 返答が自動で溜まります。保存したテイクはルーティンにも組み込めます。</div>
+          </div>
         </div>
 
-        <div class="field">
-          <div class="field-row">
-            <label for="toruVoiceInput">toru_v3 (仮: toru_v2) の Voice ID</label>
-          </div>
-          <input
-            id="toruVoiceInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="akariVoiceInput">akari_v2 の Voice ID</label>
-          </div>
-          <input
-            id="akariVoiceInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="natoriVoiceInput">natori_v1 の Voice ID</label>
-          </div>
-          <input
-            id="natoriVoiceInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="hochiVoiceInput">hochi_1 の Voice ID</label>
-          </div>
-          <input
-            id="hochiVoiceInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="rikaVoiceInput">rika_v1 の Voice ID</label>
-          </div>
-          <input
-            id="rikaVoiceInput"
-            type="text"
-            value=""
-            placeholder="ロック解除後に自動入力されます"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <p class="hint">声の切り替えを使うには ElevenLabs Agent 設定の <code>Security → Overrides → Voice</code> を ON にして Publish してください。</p>
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="fixedClipsInput">固定 ASMR 音声クリップ（ローカル検証・0クレジット）</label>
-          </div>
+        <!-- 4. Local Fixed MP3/WAV Clips -->
+        <div class="sheet-group">
+          <span class="sheet-group-title">ローカル固定音声クリップ（MP3/WAV 読込・0クレジット）</span>
           <div class="clip-upload-row">
             <select id="clipUploadCategory" aria-label="読込カテゴリ">
               <option value="auto" selected>ファイル名から自動分類</option>
@@ -362,118 +483,113 @@
             </select>
             <input id="fixedClipsInput" type="file" accept="audio/*" multiple />
           </div>
-          <div id="fixedClipsSummary" class="hint">未読込（現在は会話連動の AI 演出で自動再生します）</div>
-          <label class="lock-remember" style="margin-top: 2px;">
+          <div id="fixedClipsSummary" class="hint">未読込</div>
+          <label class="toggle-row">
+            <span>固定クリップがあるカテゴリは AI 課金せず再生</span>
             <input id="preferFixedClipsToggle" type="checkbox" checked />
-            <span>固定クリップがあるカテゴリは AI 課金せず固定音声で繋ぐ</span>
           </label>
-          <div class="sub-actions" style="margin-top: 4px;">
-            <button id="fixedLoopBtn" class="sub-btn" type="button">固定音声のみで再生 (0クレジット)</button>
-            <button id="clearClipsBtn" class="sub-btn" type="button">クリップ解除</button>
+          <div class="sheet-btn-row">
+            <button id="fixedLoopBtn" class="secondary-btn" type="button">固定音声のみで再生 (0cr)</button>
+            <button id="clearClipsBtn" class="ghost-btn" type="button">読込解除</button>
           </div>
         </div>
 
-        <div class="field">
-          <div class="field-row">
-            <label for="autoIntervalSelect">音声終了後のつなぎ余白（シームレス調整）</label>
-          </div>
-          <select id="autoIntervalSelect">
-            <option value="seamless" selected>シームレス・一呼吸（終了後 1.2〜3.2秒・推奨）</option>
-            <option value="relaxed">ゆったり呼吸（終了後 3.5〜6.5秒）</option>
-            <option value="slow">静寂多め（終了後 7.5〜13秒）</option>
-          </select>
-        </div>
+        <!-- 5. Detailed Audio / Pacing / Avatar / ElevenLabs IDs -->
+        <details class="sub-details">
+          <summary>詳細設定（ID・間隔・密度・Bluetooth・DSP・画像リセット）</summary>
+          <div class="sub-details-body">
+            <label class="toggle-row">
+              <span>Bluetooth ステレオ維持（マイク自動OFF）</span>
+              <input id="stereoSafeToggle" type="checkbox" checked />
+            </label>
+            <label class="toggle-row">
+              <span>セリフ間の極小空気感ベッド（ブツ切り防止）</span>
+              <input id="airBridgeToggle" type="checkbox" checked />
+            </label>
 
-        <div class="field">
-          <div class="field-row">
-            <label for="cueLengthSelect">1回のセリフ密度・余白</label>
-          </div>
-          <select id="cueLengthSelect">
-            <option value="sparse" selected>ゆったり疎め・余白多め（2〜4拍・シームレス推奨）</option>
-            <option value="balanced">ふつう（4〜6拍・息づかい中心）</option>
-            <option value="dense">濃いめ連続（8〜10拍）</option>
-          </select>
-        </div>
+            <div class="field">
+              <label for="autoIntervalSelect">音声終了後のつなぎ余白</label>
+              <select id="autoIntervalSelect">
+                <option value="seamless" selected>シームレス・一呼吸（1.2〜3.2秒）</option>
+                <option value="relaxed">ゆったり呼吸（3.5〜6.5秒）</option>
+                <option value="slow">静寂多め（7.5〜13秒）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cueLengthSelect">1回のセリフ密度・余白</label>
+              <select id="cueLengthSelect">
+                <option value="sparse" selected>ゆったり疎め（2〜4拍・推奨）</option>
+                <option value="balanced">ふつう（4〜6拍）</option>
+                <option value="dense">濃いめ連続（8〜10拍）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sleepTimerSelect">通常通話のスリープタイマー</label>
+              <select id="sleepTimerSelect">
+                <option value="0">なし</option>
+                <option value="10">10分でフェードアウト</option>
+                <option value="20">20分でフェードアウト</option>
+                <option value="30" selected>30分でフェードアウト</option>
+                <option value="45">45分でフェードアウト</option>
+              </select>
+            </div>
 
-        <div class="field">
-          <label class="lock-remember">
-            <input id="airBridgeToggle" type="checkbox" checked />
-            <span>セリフ間の切れ目を馴染ませる極小の空気感ベッド（無音ブツ切り防止）</span>
-          </label>
-        </div>
+            <div class="field">
+              <div class="field-row"><label for="binauralSlider">バイノーラル分離強度</label><span id="binauralVal">90%</span></div>
+              <input id="binauralSlider" type="range" min="20" max="100" value="90" />
+            </div>
+            <div class="field">
+              <div class="field-row"><label for="proximitySlider">耳元の近接感</label><span id="proximityVal">80%</span></div>
+              <input id="proximitySlider" type="range" min="0" max="100" value="80" />
+            </div>
+            <div class="field">
+              <div class="field-row"><label for="reverbSlider">部屋のやわらかい響き</label><span id="reverbVal">12%</span></div>
+              <input id="reverbSlider" type="range" min="0" max="50" value="12" />
+            </div>
+            <div class="field">
+              <div class="field-row"><label for="volumeSlider">全体出力音量</label><span id="volumeVal">90%</span></div>
+              <input id="volumeSlider" type="range" min="10" max="140" value="90" />
+            </div>
 
-        <div class="field">
-          <div class="field-row">
-            <label for="sleepTimerSelect">スリープ自動終了タイマー</label>
-          </div>
-          <select id="sleepTimerSelect">
-            <option value="0">なし（Agent 側の上限に従う）</option>
-            <option value="10">10 分でフェードアウト終了</option>
-            <option value="20">20 分でフェードアウト終了</option>
-            <option value="30" selected>30 分でフェードアウト終了</option>
-            <option value="45">45 分でフェードアウト終了</option>
-          </select>
-        </div>
+            <label class="toggle-row">
+              <span>TTS 速度・安定性を直接上書き（要Agent許可）</span>
+              <input id="ttsOverrideToggle" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>固定プロンプト上書き（要Prompt Override許可）</span>
+              <input id="promptOverrideToggle" type="checkbox" />
+            </label>
+            <div class="field">
+              <div class="field-row"><label for="ttsSpeedSlider">TTS 話速</label><span id="ttsSpeedVal">0.94x</span></div>
+              <input id="ttsSpeedSlider" type="range" min="75" max="115" value="94" />
+            </div>
+            <div class="field">
+              <div class="field-row"><label for="ttsStabilitySlider">TTS 安定性</label><span id="ttsStabilityVal">0.42</span></div>
+              <input id="ttsStabilitySlider" type="range" min="20" max="85" value="42" />
+            </div>
 
-        <div class="field">
-          <label class="lock-remember">
-            <input id="ttsOverrideToggle" type="checkbox" />
-            <span>ElevenLabs TTS 速度・安定性を直接オーバーライド送信（要 Agent 許可）</span>
-          </label>
-          <label class="lock-remember" style="margin-top: 4px;">
-            <input id="promptOverrideToggle" type="checkbox" />
-            <span>Agent の固定プロンプトを上書きして素の表現力をテスト（要 Prompt Override 許可）</span>
-          </label>
-          <div class="field-row" style="margin-top: 4px;">
-            <label for="ttsSpeedSlider">TTS 話速 (speed)</label>
-            <span id="ttsSpeedVal">0.94x</span>
-          </div>
-          <input id="ttsSpeedSlider" type="range" min="75" max="115" value="94" />
-          <div class="field-row" style="margin-top: 4px;">
-            <label for="ttsStabilitySlider">TTS 安定性 (低=抑揚豊か / 高=均一)</label>
-            <span id="ttsStabilityVal">0.42</span>
-          </div>
-          <input id="ttsStabilitySlider" type="range" min="20" max="85" value="42" />
-          <p class="hint">OFF のままでも上の「会話トーン・話し方カスタム」は <code>contextual_update</code> で安全に効きます。ON にして切断される場合は OFF に戻してください。</p>
-        </div>
+            <div class="field"><label for="agentIdInput">ElevenLabs Agent ID</label><input id="agentIdInput" type="text" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="toruVoiceInput">toru_v3 Voice ID</label><input id="toruVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="akariVoiceInput">akari_v2 Voice ID</label><input id="akariVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="natoriVoiceInput">natori_v1 Voice ID</label><input id="natoriVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="hochiVoiceInput">hochi_1 Voice ID</label><input id="hochiVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="rikaVoiceInput">rika_v1 Voice ID</label><input id="rikaVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
 
-        <div class="field">
-          <div class="field-row">
-            <label for="binauralSlider">バイノーラル分離強度（ILD・頭部陰影・ITD）</label>
-            <span id="binauralVal">90%</span>
+            <div class="sheet-btn-row">
+              <button id="sheetUploadAvatarBtn" class="secondary-btn" type="button">アバター画像を変更</button>
+              <button id="sheetResetAvatarBtn" class="ghost-btn" type="button">初期画像に戻す</button>
+            </div>
           </div>
-          <input id="binauralSlider" type="range" min="20" max="100" value="90" />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="proximitySlider">耳元の近接感（低域＋息の空気感）</label>
-            <span id="proximityVal">80%</span>
-          </div>
-          <input id="proximitySlider" type="range" min="0" max="100" value="80" />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="reverbSlider">部屋のやわらかい響き（頭外定位）</label>
-            <span id="reverbVal">12%</span>
-          </div>
-          <input id="reverbSlider" type="range" min="0" max="50" value="12" />
-        </div>
-
-        <div class="field">
-          <div class="field-row">
-            <label for="volumeSlider">全体出力音量</label>
-            <span id="volumeVal">90%</span>
-          </div>
-          <input id="volumeSlider" type="range" min="10" max="140" value="90" />
-        </div>
+        </details>
       </div>
-    </details>
-  </main>
+    </div>
+  </div>
 
-  <script src="./asmr_director.js?v=17"></script>
-  <script src="./clip_recorder.js?v=17"></script>
-  <script src="./app.js?v=17"></script>
+  <script src="./avatar_store.js?v=18"></script>
+  <script src="./spatial_visual.js?v=18"></script>
+  <script src="./asmr_director.js?v=18"></script>
+  <script src="./clip_recorder.js?v=18"></script>
+  <script src="./routines.js?v=18"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>
