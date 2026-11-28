@@ -25,6 +25,14 @@
   const talkBtn = document.getElementById("talkBtn");
   const stereoSafeToggle = document.getElementById("stereoSafeToggle");
   const autoStreamToggle = document.getElementById("autoStreamToggle");
+  const contextMoodBadge = document.getElementById("contextMoodBadge");
+  const contextLinkToggle = document.getElementById("contextLinkToggle");
+  const clipUploadCategory = document.getElementById("clipUploadCategory");
+  const fixedClipsInput = document.getElementById("fixedClipsInput");
+  const fixedClipsSummary = document.getElementById("fixedClipsSummary");
+  const preferFixedClipsToggle = document.getElementById("preferFixedClipsToggle");
+  const fixedLoopBtn = document.getElementById("fixedLoopBtn");
+  const clearClipsBtn = document.getElementById("clearClipsBtn");
   const autoIntervalSelect = document.getElementById("autoIntervalSelect");
   const cueLengthSelect = document.getElementById("cueLengthSelect");
   const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
@@ -77,6 +85,9 @@
     testRunning: false,
     voicePreset: "default", // default | toru_v3 | akari_v2
     autoStreamEnabled: true,
+    contextLinked: true,
+    preferFixedClips: true,
+    fixedLoopRunning: false,
     autoInterval: "mid", // fast | mid | slow
     cueLength: "long", // short | long
     binauralDepth: 0.90,
@@ -117,6 +128,9 @@
   let inputSampleRate = 16000;
   let nextPlayTime = 0;
   let activeSources = [];
+  let activeFixedClipSource = null;
+  let activeFixedClipGain = null;
+  let fixedLoopTimer = null;
   let testNodes = [];
   let wakeLock = null;
   let sleepInterval = null;
@@ -600,23 +614,257 @@
     { label: "右耳にとても近い位置", x: 0.24, z: -0.05 },
   ];
 
-  // Build flat list of all 19 distinct (kind, variantIndex) entries for shuffle-bag rotation
-  const ALL_ASMR_ENTRIES = [];
-  for (const [kind, list] of Object.entries(ASMR_TEXTURE_POOLS)) {
-    list.forEach((_, idx) => ALL_ASMR_ENTRIES.push({ kind, idx }));
-  }
-  let shuffleDeck = [];
+  // Context-Aware Hybrid ASMR Director (shared engine in ./asmr_director.js)
+  const DirectorLib = window.YoruNeAsmrDirector;
+  const asmrDirector = new DirectorLib.ContextAsmrDirector();
+  const fixedClipsByCategory = {
+    breath: [],
+    koshi: [],
+    sasu: [],
+    kiss: [],
+    hum: [],
+    yawn: [],
+  };
+  let nextFixedClipId = 1;
   let earSpotIdx = 0;
 
-  function drawNextShuffledEntry() {
-    if (shuffleDeck.length === 0) {
-      shuffleDeck = ALL_ASMR_ENTRIES.slice();
-      for (let i = shuffleDeck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffleDeck[i], shuffleDeck[j]] = [shuffleDeck[j], shuffleDeck[i]];
-      }
+  function getTotalFixedClipCount() {
+    return Object.values(fixedClipsByCategory).reduce((acc, list) => acc + list.length, 0);
+  }
+
+  function updateContextBadgeUi(customLabel = null) {
+    const summary = asmrDirector.getSummary();
+    if (contextMoodBadge) {
+      contextMoodBadge.textContent = customLabel || summary.reason || `文脈連動: ${summary.label}`;
     }
-    return shuffleDeck.pop();
+    cueButtons.forEach((btn) => {
+      const cat = btn.dataset.cue;
+      btn.classList.toggle("active-mood", state.contextLinked && cat === summary.primaryCategory);
+      btn.classList.toggle("has-fixed", Boolean(fixedClipsByCategory[cat] && fixedClipsByCategory[cat].length > 0));
+    });
+  }
+
+  function updateFixedClipsSummaryUi() {
+    const total = getTotalFixedClipCount();
+    if (!fixedClipsSummary) return;
+    if (total === 0) {
+      fixedClipsSummary.textContent = "未読込（現在は会話連動の AI 演出で自動再生します）";
+    } else {
+      const parts = DirectorLib.CATEGORIES
+        .filter((cat) => fixedClipsByCategory[cat].length > 0)
+        .map((cat) => `${DirectorLib.CATEGORY_META[cat].shortLabel}:${fixedClipsByCategory[cat].length}`);
+      fixedClipsSummary.textContent = `読込済: 計${total}本 [${parts.join(" / ")}]`;
+    }
+    updateContextBadgeUi();
+  }
+
+  function applySpatialHint(spatialHint) {
+    if (!spatialHint || !state.contextLinked) return;
+    if (spatialHint.mode === "drift") {
+      setMode("drift");
+      return;
+    }
+    if (spatialHint.pos) {
+      state.mode = spatialHint.mode || "manual";
+      presetButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === state.mode));
+      state.targetX = spatialHint.pos.x;
+      state.targetZ = spatialHint.pos.z;
+      return;
+    }
+    if (spatialHint.deltaRadius) {
+      const r = Math.max(0.16, Math.hypot(state.targetX, state.targetZ));
+      const nextR = Math.max(0.18, Math.min(0.95, r + spatialHint.deltaRadius));
+      const scale = nextR / r;
+      state.mode = "manual";
+      presetButtons.forEach((b) => b.classList.remove("active"));
+      state.targetX *= scale;
+      state.targetZ *= scale;
+    }
+  }
+
+  function handleConversationContext(role, text) {
+    const result = asmrDirector.observeUtterance(role, text);
+    if (result.spatialHint && state.contextLinked) {
+      applySpatialHint(result.spatialHint);
+      updateContextBadgeUi(`空間連動: ${result.spatialHint.label} / ${result.summary.shortLabel}`);
+    } else {
+      updateContextBadgeUi();
+    }
+  }
+
+  function clearFixedLoopTimer() {
+    if (fixedLoopTimer) {
+      clearTimeout(fixedLoopTimer);
+      fixedLoopTimer = null;
+    }
+  }
+
+  function stopFixedClip(fadeSec = 0.16) {
+    const src = activeFixedClipSource;
+    const gain = activeFixedClipGain;
+    activeFixedClipSource = null;
+    activeFixedClipGain = null;
+    if (!src) return;
+    src.onended = null;
+    if (audioCtx && gain && fadeSec > 0) {
+      const now = audioCtx.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        setTimeout(() => {
+          try { src.stop(); } catch (_) {}
+          try { src.disconnect(); gain.disconnect(); } catch (_) {}
+        }, Math.ceil(fadeSec * 1000) + 30);
+      } catch (_) {
+        try { src.stop(); } catch (__) {}
+      }
+    } else {
+      try { src.stop(); } catch (_) {}
+      try { src.disconnect(); if (gain) gain.disconnect(); } catch (_) {}
+    }
+  }
+
+  async function playFixedClip(clip, category, optionalPos = null) {
+    if (!clip) return;
+    stopBinauralTest();
+    stopFixedClip(0.12);
+
+    const ctx = ensureAudioContext();
+    await ctx.resume();
+
+    if (optionalPos && (state.mode === "per-turn" || state.mode === "drift")) {
+      state.targetX = optionalPos.x;
+      state.targetZ = optionalPos.z;
+    }
+
+    if (!clip.buffer) {
+      const arrBuf = await clip.file.arrayBuffer();
+      clip.buffer = await ctx.decodeAudioData(arrBuf.slice(0));
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = clip.buffer;
+
+    const clipGain = ctx.createGain();
+    const now = ctx.currentTime;
+    clipGain.gain.setValueAtTime(0.0001, now);
+    clipGain.gain.linearRampToValueAtTime(0.95, now + 0.18);
+
+    src.connect(clipGain);
+    clipGain.connect(inputBus);
+
+    activeFixedClipSource = src;
+    activeFixedClipGain = clipGain;
+
+    src.onended = () => {
+      if (activeFixedClipSource === src) {
+        activeFixedClipSource = null;
+        activeFixedClipGain = null;
+      }
+      try {
+        src.disconnect();
+        clipGain.disconnect();
+      } catch (_) {}
+
+      if (state.fixedLoopRunning) {
+        scheduleNextFixedLoopTurn();
+      } else if (state.connected && state.autoStreamEnabled) {
+        scheduleNextAutoStreamTurn();
+      }
+    };
+
+    src.start(now);
+    const meta = DirectorLib.CATEGORY_META[category] || DirectorLib.CATEGORY_META.breath;
+    updateContextBadgeUi(`固定再生 (0cr): ${meta.shortLabel} - ${clip.title}`);
+  }
+
+  function getAutoDelayMs() {
+    let minMs = 8000;
+    let maxMs = 14000;
+    if (state.autoInterval === "fast") {
+      minMs = 5000;
+      maxMs = 9000;
+    } else if (state.autoInterval === "slow") {
+      minMs = 14000;
+      maxMs = 24000;
+    }
+    return minMs + Math.random() * (maxMs - minMs);
+  }
+
+  function scheduleNextFixedLoopTurn() {
+    clearFixedLoopTimer();
+    if (!state.fixedLoopRunning) return;
+    if (getTotalFixedClipCount() === 0) {
+      stopFixedLoopMode();
+      return;
+    }
+    const delayMs = Math.max(1800, getAutoDelayMs() * 0.45);
+    fixedLoopTimer = setTimeout(() => {
+      if (!state.fixedLoopRunning || activeFixedClipSource) return;
+      const selection = asmrDirector.selectNextTurn({
+        fixedClipsByCategory,
+        nativePools: ASMR_TEXTURE_POOLS,
+        preferFixedClips: true,
+      });
+      const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
+      earSpotIdx += 1;
+
+      if (selection.source === "fixed_clip") {
+        playFixedClip(selection.clip, selection.category, { x: spot.x, z: spot.z }).catch((err) => {
+          showError(`固定クリップ再生エラー: ${err.message || err}`);
+        });
+      } else {
+        // Pick from any loaded category if selected category has no clip yet
+        const anyCat = DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
+        if (anyCat) {
+          const list = fixedClipsByCategory[anyCat];
+          const clip = list[Math.floor(Math.random() * list.length)];
+          playFixedClip(clip, anyCat, { x: spot.x, z: spot.z }).catch((err) => {
+            showError(`固定クリップ再生エラー: ${err.message || err}`);
+          });
+        }
+      }
+    }, delayMs);
+  }
+
+  function startFixedLoopMode() {
+    if (getTotalFixedClipCount() === 0) {
+      showError("先に詳細設定から固定 ASMR 音声ファイル（MP3/WAV等）を 1 本以上読み込んでください。");
+      return;
+    }
+    showError("");
+    stopBinauralTest();
+    clearFixedLoopTimer();
+    stopFixedClip(0.12);
+    state.fixedLoopRunning = true;
+    fixedLoopBtn.textContent = "固定音声ループを停止";
+    fixedLoopBtn.classList.add("active");
+    setStatus("connected", "固定バイノーラル ASMR 再生中（0クレジット）");
+
+    const anyCat =
+      fixedClipsByCategory[asmrDirector.primaryCategory]?.length > 0
+        ? asmrDirector.primaryCategory
+        : DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
+    if (anyCat) {
+      const list = fixedClipsByCategory[anyCat];
+      playFixedClip(list[0], anyCat).catch((err) => {
+        showError(`固定クリップ再生エラー: ${err.message || err}`);
+      });
+    }
+  }
+
+  function stopFixedLoopMode() {
+    state.fixedLoopRunning = false;
+    clearFixedLoopTimer();
+    stopFixedClip(0.16);
+    if (fixedLoopBtn) {
+      fixedLoopBtn.textContent = "固定音声のみで再生 (0クレジット)";
+      fixedLoopBtn.classList.remove("active");
+    }
+    if (!state.connected) {
+      setStatus("", "待機中（イヤホン推奨）");
+    }
   }
 
   function buildAsmrCue(kind, variantIdx = null, earLabel = "耳元") {
@@ -644,6 +892,7 @@
       showError("先に「おやすみ通話を開始」を押してください。");
       return;
     }
+    stopFixedClip(0.16);
     if (optionalPos && (state.mode === "per-turn" || state.mode === "drift")) {
       state.targetX = optionalPos.x;
       state.targetZ = optionalPos.z;
@@ -656,31 +905,36 @@
     clearAutoStreamTimer();
     if (!state.autoStreamEnabled || !state.connected) return;
 
-    let minMs = 8000;
-    let maxMs = 14000;
-    if (state.autoInterval === "fast") {
-      minMs = 5000;
-      maxMs = 9000;
-    } else if (state.autoInterval === "slow") {
-      minMs = 14000;
-      maxMs = 24000;
-    }
-
-    const delayMs = minMs + Math.random() * (maxMs - minMs);
+    const delayMs = getAutoDelayMs();
     autoStreamTimer = setTimeout(() => {
       if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
         return;
       }
-      if (activeSources.length > 0 || state.micActive) {
+      if (activeSources.length > 0 || activeFixedClipSource || state.micActive) {
         scheduleNextAutoStreamTurn();
         return;
       }
 
-      const entry = drawNextShuffledEntry();
+      const selection = asmrDirector.selectNextTurn({
+        fixedClipsByCategory,
+        nativePools: ASMR_TEXTURE_POOLS,
+        preferFixedClips: state.preferFixedClips,
+      });
       const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
       earSpotIdx += 1;
-      const cue = buildAsmrCue(entry.kind, entry.idx, spot.label);
-      sendAsmrCue(cue, { x: spot.x, z: spot.z });
+
+      updateContextBadgeUi(selection.reason);
+
+      if (selection.source === "fixed_clip") {
+        playFixedClip(selection.clip, selection.category, { x: spot.x, z: spot.z }).catch((err) => {
+          showError(`固定クリップ再生エラー: ${err.message || err}`);
+          const fallbackCue = buildAsmrCue(selection.category, null, spot.label);
+          sendAsmrCue(fallbackCue, { x: spot.x, z: spot.z });
+        });
+      } else {
+        const cue = buildAsmrCue(selection.category, selection.variantIdx, spot.label);
+        sendAsmrCue(cue, { x: spot.x, z: spot.z });
+      }
     }, delayMs);
   }
 
@@ -737,6 +991,9 @@
 
   function enqueueAgentPcm(base64Audio) {
     if (!audioCtx || !inputBus) return;
+    if (activeFixedClipSource) {
+      stopFixedClip(0.16);
+    }
     const pcm16 = base64ToInt16(base64Audio);
     if (pcm16.length === 0) return;
 
@@ -858,6 +1115,7 @@
 
   async function openMicrophone() {
     if (state.micActive) return;
+    stopFixedClip(0.14);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showError("マイクが利用できません。HTTPS の Safari で開いているか確認してください。");
       return;
@@ -945,6 +1203,10 @@
   async function startCall() {
     showError("");
     stopBinauralTest();
+    stopFixedLoopMode();
+    asmrDirector.reset();
+    asmrDirector.setContextLinked(state.contextLinked);
+    updateContextBadgeUi();
 
     const agentId = agentIdInput.value.trim();
     if (!agentId) {
@@ -1031,7 +1293,9 @@
         } else if (type === "interruption") {
           stopQueuedAgentAudio();
         } else if (type === "agent_response" && msg.agent_response_event) {
-          appendCaption("agent", msg.agent_response_event.agent_response);
+          const agentText = msg.agent_response_event.agent_response;
+          appendCaption("agent", agentText);
+          handleConversationContext("agent", agentText);
           if (state.mode === "per-turn") {
             state.perTurnSide = -state.perTurnSide;
             state.targetX = state.perTurnSide * (0.25 + Math.random() * 0.12);
@@ -1042,8 +1306,10 @@
           const txt = msg.user_transcription_event.user_transcript || "";
           if (!txt.startsWith("[演出指示]")) {
             appendCaption("user", txt);
+            handleConversationContext("user", txt);
           }
           clearAutoStreamTimer();
+          stopFixedClip(0.16);
         }
       };
 
@@ -1070,6 +1336,7 @@
   function disconnectCall() {
     clearSleepTimer();
     clearAutoStreamTimer();
+    stopFixedClip(0.16);
     releaseWakeLock();
     stopSilenceKeepalive();
     stopQueuedAgentAudio();
@@ -1248,6 +1515,59 @@
     }
   });
 
+  if (contextLinkToggle) {
+    contextLinkToggle.addEventListener("change", () => {
+      state.contextLinked = contextLinkToggle.checked;
+      asmrDirector.setContextLinked(state.contextLinked);
+      updateContextBadgeUi(state.contextLinked ? null : "ランダム再生モード");
+    });
+  }
+
+  if (preferFixedClipsToggle) {
+    preferFixedClipsToggle.addEventListener("change", () => {
+      state.preferFixedClips = preferFixedClipsToggle.checked;
+    });
+  }
+
+  if (fixedClipsInput) {
+    fixedClipsInput.addEventListener("change", () => {
+      const files = Array.from(fixedClipsInput.files || []);
+      if (files.length === 0) return;
+      const chosenCat = clipUploadCategory ? clipUploadCategory.value : "auto";
+      for (const file of files) {
+        const cat = chosenCat === "auto" ? DirectorLib.inferCategoryFromFilename(file.name) : chosenCat;
+        fixedClipsByCategory[cat].push({
+          id: `local-${nextFixedClipId++}`,
+          title: file.name.replace(/\.[^.]+$/, ""),
+          file,
+          buffer: null,
+        });
+      }
+      fixedClipsInput.value = "";
+      updateFixedClipsSummaryUi();
+    });
+  }
+
+  if (fixedLoopBtn) {
+    fixedLoopBtn.addEventListener("click", () => {
+      if (state.fixedLoopRunning) {
+        stopFixedLoopMode();
+      } else {
+        startFixedLoopMode();
+      }
+    });
+  }
+
+  if (clearClipsBtn) {
+    clearClipsBtn.addEventListener("click", () => {
+      stopFixedLoopMode();
+      for (const cat of DirectorLib.CATEGORIES) {
+        fixedClipsByCategory[cat] = [];
+      }
+      updateFixedClipsSummaryUi();
+    });
+  }
+
   autoIntervalSelect.addEventListener("change", () => {
     state.autoInterval = autoIntervalSelect.value;
     if (state.autoStreamEnabled && state.connected) {
@@ -1262,9 +1582,21 @@
   cueButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const kind = btn.dataset.cue;
-      if (kind && ASMR_TEXTURE_POOLS[kind]) {
-        sendAsmrCue(buildAsmrCue(kind, null, describePosition(state.x, state.z)));
+      if (!kind || !ASMR_TEXTURE_POOLS[kind]) return;
+      asmrDirector.observeManualCue(kind);
+      updateContextBadgeUi();
+
+      // If fixed clips exist for this category, play immediately via Binaural DSP (0 credits, works offline too!)
+      const fixedList = fixedClipsByCategory[kind] || [];
+      if (state.preferFixedClips && fixedList.length > 0) {
+        const clip = fixedList[Math.floor(Math.random() * fixedList.length)];
+        playFixedClip(clip, kind).catch((err) => {
+          showError(`固定クリップ再生エラー: ${err.message || err}`);
+        });
+        return;
       }
+
+      sendAsmrCue(buildAsmrCue(kind, null, describePosition(state.x, state.z)));
     });
   });
 
@@ -1324,10 +1656,28 @@
     e.preventDefault();
     const text = textChatInput.value.trim();
     if (!text) return;
+    handleConversationContext("user", text);
     if (!ws || ws.readyState !== WebSocket.OPEN) {
+      // Even without an active AI call, if fixed clips are loaded, allow testing context-matched fixed playback!
+      if (state.preferFixedClips && getTotalFixedClipCount() > 0) {
+        const selection = asmrDirector.selectNextTurn({
+          fixedClipsByCategory,
+          nativePools: ASMR_TEXTURE_POOLS,
+          preferFixedClips: true,
+        });
+        if (selection.source === "fixed_clip") {
+          appendCaption("user", text);
+          playFixedClip(selection.clip, selection.category).catch((err) => {
+            showError(`固定クリップ再生エラー: ${err.message || err}`);
+          });
+          textChatInput.value = "";
+          return;
+        }
+      }
       showError("先に「おやすみ通話を開始」を押してください。");
       return;
     }
+    stopFixedClip(0.16);
     ws.send(JSON.stringify({ type: "user_message", text }));
     appendCaption("user", text);
     textChatInput.value = "";
@@ -1365,6 +1715,7 @@
 
   updateVoiceUi();
   updateTalkButtonUi();
+  updateFixedClipsSummaryUi();
 
   // --- Animation & Spatial Update Loop ---
   function describePosition(x, z) {

@@ -9,7 +9,18 @@ build/
 
 # Environment & Secrets
 .env
+.env.*
+!.env.example
+.dev.vars
+*.local
+
+# Node / Cloudflare Wrangler
+node_modules/
+.wrangler/
 
 # Output / Temp audio artifacts
 outputs/
 *.tmp.wav
+
+# Separate production YoruNe backend (kept out of public prototype repo)
+yorune-api/

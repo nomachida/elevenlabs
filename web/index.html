@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -92,7 +92,14 @@
           <span class="slider"></span>
         </label>
       </div>
-      <p class="mode-desc">返答がない間は会話ではなく、ElevenLabs の声だけで吐息・寝息・キス音・耳元オノマトペをランダムに続けます。</p>
+      <div class="context-bar">
+        <span id="contextMoodBadge" class="context-badge">文脈連動: 待機中（寝息・吐息）</span>
+        <label class="context-toggle">
+          <input id="contextLinkToggle" type="checkbox" checked />
+          <span>会話連動</span>
+        </label>
+      </div>
+      <p class="mode-desc">会話の流れや左右の指定に合わせて ASMR と定位を出し分けます。固定クリップを読み込むと通話中も 0 クレジットでシームレスに繋ぎます。</p>
       <div class="cue-grid" aria-label="耳元リクエスト">
         <button class="cue-btn" data-cue="breath" type="button">吐息・寝息</button>
         <button class="cue-btn" data-cue="koshi" type="button">こしこし</button>
@@ -209,6 +216,33 @@
 
         <div class="field">
           <div class="field-row">
+            <label for="fixedClipsInput">固定 ASMR 音声クリップ（ローカル検証・0クレジット）</label>
+          </div>
+          <div class="clip-upload-row">
+            <select id="clipUploadCategory" aria-label="読込カテゴリ">
+              <option value="auto" selected>ファイル名から自動分類</option>
+              <option value="breath">吐息・寝息 (breath)</option>
+              <option value="koshi">耳かき・こしこし (koshi)</option>
+              <option value="sasu">なでなで・労わり (sasu)</option>
+              <option value="kiss">キス音・甘え (kiss)</option>
+              <option value="hum">しー・鼻歌 (hum)</option>
+              <option value="yawn">あくび・寝落ち (yawn)</option>
+            </select>
+            <input id="fixedClipsInput" type="file" accept="audio/*" multiple />
+          </div>
+          <div id="fixedClipsSummary" class="hint">未読込（現在は会話連動の AI 演出で自動再生します）</div>
+          <label class="lock-remember" style="margin-top: 2px;">
+            <input id="preferFixedClipsToggle" type="checkbox" checked />
+            <span>固定クリップがあるカテゴリは AI 課金せず固定音声で繋ぐ</span>
+          </label>
+          <div class="sub-actions" style="margin-top: 4px;">
+            <button id="fixedLoopBtn" class="sub-btn" type="button">固定音声のみで再生 (0クレジット)</button>
+            <button id="clearClipsBtn" class="sub-btn" type="button">クリップ解除</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
             <label for="autoIntervalSelect">無音時の自動リラックス間隔</label>
           </div>
           <select id="autoIntervalSelect">
@@ -276,6 +310,7 @@
     </details>
   </main>
 
-  <script src="./app.js?v=10"></script>
+  <script src="./asmr_director.js?v=11"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>

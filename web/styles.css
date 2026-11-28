@@ -624,3 +624,61 @@ details.settings[open] summary::after {
   transform: scale(0.96);
   border-color: rgba(139, 156, 246, 0.7);
 }
+
+.cue-btn.active-mood {
+  color: #f4f6fc;
+  border-color: rgba(139, 156, 246, 0.65);
+  background: rgba(139, 156, 246, 0.16);
+}
+
+.cue-btn.has-fixed::after {
+  content: " ●";
+  color: var(--ok);
+  font-size: 8px;
+  vertical-align: middle;
+}
+
+.context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.context-badge {
+  font-size: 11px;
+  color: #b9c7ff;
+  background: rgba(139, 156, 246, 0.12);
+  border: 1px solid rgba(139, 156, 246, 0.3);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.clip-upload-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clip-upload-row input[type="file"] {
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  padding: 8px;
+}
