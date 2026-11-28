@@ -113,11 +113,15 @@
             id="customToneInput"
             type="text"
             maxlength="160"
-            placeholder="自由演出メモ（例: 関西弁で / 先輩口調 / 語尾を伸ばし気味に）"
+            placeholder="自由演出メモ（例: 関西弁で / 泣きそうに / ハイテンションで / 吐息多め）"
             autocomplete="off"
           />
           <button id="applyToneBtn" class="mini-btn" type="button">即反映</button>
         </div>
+        <label class="lock-remember" style="margin-top: 2px;">
+          <input id="toneForcePerMsgToggle" type="checkbox" checked />
+          <span>強反映: Audio Tags（[whispers]/[excited]/[giggles]等）とトーンを送信ごとに強制適用</span>
+        </label>
       </div>
     </details>
 
@@ -386,6 +390,10 @@
             <input id="ttsOverrideToggle" type="checkbox" />
             <span>ElevenLabs TTS 速度・安定性を直接オーバーライド送信（要 Agent 許可）</span>
           </label>
+          <label class="lock-remember" style="margin-top: 4px;">
+            <input id="promptOverrideToggle" type="checkbox" />
+            <span>Agent の固定プロンプトを上書きして素の表現力をテスト（要 Prompt Override 許可）</span>
+          </label>
           <div class="field-row" style="margin-top: 4px;">
             <label for="ttsSpeedSlider">TTS 話速 (speed)</label>
             <span id="ttsSpeedVal">0.94x</span>
@@ -434,7 +442,7 @@
     </details>
   </main>
 
-  <script src="./asmr_director.js?v=14"></script>
-  <script src="./app.js?v=14"></script>
+  <script src="./asmr_director.js?v=15"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>

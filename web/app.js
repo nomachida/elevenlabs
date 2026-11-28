@@ -77,7 +77,9 @@
   const toneWarmthVal = document.getElementById("toneWarmthVal");
   const customToneInput = document.getElementById("customToneInput");
   const applyToneBtn = document.getElementById("applyToneBtn");
+  const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
   const ttsOverrideToggle = document.getElementById("ttsOverrideToggle");
+  const promptOverrideToggle = document.getElementById("promptOverrideToggle");
   const ttsSpeedSlider = document.getElementById("ttsSpeedSlider");
   const ttsSpeedVal = document.getElementById("ttsSpeedVal");
   const ttsStabilitySlider = document.getElementById("ttsStabilitySlider");
@@ -115,7 +117,9 @@
     toneTempo: 40, // 0 (very slow) -> 100 (brisk)
     toneWarmth: 60, // 0 (cool) -> 100 (sweet/intimate)
     customToneNote: "",
+    toneForcePerMsg: true,
     ttsOverrideEnabled: false,
+    promptOverrideEnabled: false,
     ttsSpeed: 0.94,
     ttsStability: 0.42,
     autoStreamEnabled: true,
@@ -179,6 +183,7 @@
       whisper: 50,
       tempo: 45,
       warmth: 60,
+      audioTags: "",
       directive: "",
     },
     whisper_sleep: {
@@ -186,49 +191,56 @@
       whisper: 12,
       tempo: 18,
       warmth: 75,
-      directive: "耳元で極小声のウィスパーボイス。息を多めに混ぜ、語尾を柔らかく溶かすように超ゆっくり話してください。",
+      audioTags: "`[whispers]`, `[softly]`, `[exhales]`, `[sighs]`",
+      directive: "極小声の完全ウィスパーボイス。全ての文頭に `[whispers]` か `[softly]` を入れ、息遣い `[exhales]` と長い間（……）を多用し、語尾を吐息に溶かしてください。",
     },
     downer_calm: {
       label: "ダウナー脱力",
       whisper: 35,
       tempo: 25,
       warmth: 50,
-      directive: "低めで抑揚を抑えた脱力ダウナートーン。マイペースに力を抜いて、余白を大事にしながらボソボソと落ち着いて話してください。",
+      audioTags: "`[sighs]`, `[exhales]`, `[softly]`",
+      directive: "低めで気だるい脱力ダウナー演技。テンションを落とし、`[sighs]` や短い無言（……）を挟みながらボソボソとフラットにマイペースで話してください。",
     },
     sweet_pamper: {
       label: "甘々よしよし",
       whisper: 42,
       tempo: 35,
       warmth: 95,
-      directive: "優しく甘やかすような柔らかい声。微笑みを含ませ、相手を肯定してたっぷり労わりながら甘めに寄り添ってください。",
+      audioTags: "`[softly]`, `[giggles]`, `[sighs]`",
+      directive: "とろけるように甘やかす優しい演技。語尾を柔らかく伸ばし、`[giggles]` や `[softly]` を混ぜてたっぷり褒めて甘やかしてください。",
     },
     energetic_close: {
       label: "明るめ雑談",
-      whisper: 78,
-      tempo: 72,
-      warmth: 75,
-      directive: "少しお茶目で距離の近い明るい会話トーン。くすっと笑ったり表情豊かな抑揚をつけて、親しい相手との深夜雑談のように話してください。",
+      whisper: 88,
+      tempo: 80,
+      warmth: 78,
+      audioTags: "`[excited]`, `[laughs]`, `[giggles]`",
+      directive: "これまでの静かな寝落ち口調を完全に解除し、明るく張りのある声で元気よく話してください！`[excited]` や `[giggles]` や「！」「？」を積極的につけ、抑揚を大きく表現してください。",
     },
     cool_adult: {
       label: "落ち着き大人",
-      whisper: 55,
+      whisper: 60,
       tempo: 32,
       warmth: 45,
-      directive: "落ち着いた大人の包容力ある低めトーン。聞き上手に相槌を打ち、安心感と静かな信頼感が伝わるように話してください。",
+      audioTags: "`[exhales]`, `[chuckles]`",
+      directive: "落ち着いた大人の包容力ある低めボイス。ささやきすぎず明瞭な落ち着いた声で、`[chuckles]` や静かな相槌を交えて余裕たっぷりに話してください。",
     },
     playful_tease: {
       label: "小悪魔耳元",
       whisper: 38,
-      tempo: 58,
+      tempo: 62,
       warmth: 85,
-      directive: "少しいたずらっぽく距離を詰めてくる小悪魔系トーン。普通の会話声から急に耳元ささやきへ落とすなど緩急をつけて話してください。",
+      audioTags: "`[giggles]`, `[chuckles]`, `[whispers]`",
+      directive: "いたずらっぽく緩急をつけた小悪魔演技。普通の会話声でからかった直後に `[whispers]` で急に耳元ささやきに落とすなど、声の強弱コントラストを極端につけてください。",
     },
     storyteller: {
       label: "朗読・子守唄",
-      whisper: 45,
+      whisper: 48,
       tempo: 28,
       warmth: 65,
-      directive: "眠る前の読み聞かせのように、情景が浮かぶ穏やかで一定の心地よいリズムで、丁寧に言葉を紡いで話してください。",
+      audioTags: "`[softly]`, `[sighs]`, `[exhales]`",
+      directive: "情景が浮かぶ芝居がかった穏やかな朗読調。感情の抑揚と間を丁寧に使い分け、語りかけるように話してください。",
     },
   };
 
@@ -265,19 +277,47 @@
 
     if (!isCustomized) return "";
 
+    const axisTags = [];
+    if (state.toneWhisper <= 35) axisTags.push("`[whispers]`", "`[exhales]`");
+    else if (state.toneWhisper >= 75) axisTags.push("`[excited]`（ささやき禁止・張りのある声）");
+    if (state.toneWarmth >= 80) axisTags.push("`[giggles]`", "`[softly]`");
+
     const parts = [
-      "[会話スタイル・声のトーン設定] これ以降の返答では、次の声質・話し方を自然に反映してください（この指示自体には返答せず、次の会話から適用してください）。",
+      "[会話スタイル・演技上書き指示] デフォルトの平坦な話し方を解除し、次の声質・抑揚・感情タグをハッキリ違いが分かるレベルで演技してください（この指示自体には返答せず、次の返答から即座に適用）。",
     ];
     if (preset.directive) {
-      parts.push(`・基本キャラクター/トーン: ${preset.directive}`);
+      parts.push(`・演技スタイル: ${preset.directive}`);
+    }
+    if (preset.audioTags || axisTags.length > 0) {
+      const mergedTags = [preset.audioTags, ...axisTags].filter(Boolean).join(", ");
+      parts.push(`・発話テキスト内に必ず混ぜるElevenLabs音声タグ: ${mergedTags}`);
     }
     parts.push(
       `・声量/息遣い: ${describeWhisperAxis(state.toneWhisper)} / テンポ: ${describeTempoAxis(state.toneTempo)} / 距離感: ${describeWarmthAxis(state.toneWarmth)}`
     );
     if (custom) {
-      parts.push(`・追加の話し方リクエスト: ${custom}`);
+      parts.push(`・追加リクエスト（最優先）: ${custom}`);
     }
     return parts.join("\n");
+  }
+
+  function buildShortInlineTonePrefix() {
+    const preset = TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default;
+    const custom = (state.customToneNote || "").trim();
+    const isCustomized =
+      state.tonePreset !== "default" ||
+      state.toneWhisper !== 50 ||
+      state.toneTempo !== 40 ||
+      state.toneWarmth !== 60 ||
+      Boolean(custom);
+    if (!isCustomized) return "";
+
+    const bits = [];
+    if (preset.directive) bits.push(preset.directive);
+    if (preset.audioTags) bits.push(`音声タグ(${preset.audioTags})を必ず文中に使用`);
+    bits.push(`${describeWhisperAxis(state.toneWhisper)}・${describeTempoAxis(state.toneTempo)}・${describeWarmthAxis(state.toneWarmth)}`);
+    if (custom) bits.push(custom);
+    return `[演技指示: ${bits.join(" / ")}]\n`;
   }
 
   function saveTonePrefs() {
@@ -290,7 +330,9 @@
           toneTempo: state.toneTempo,
           toneWarmth: state.toneWarmth,
           customToneNote: state.customToneNote,
+          toneForcePerMsg: state.toneForcePerMsg,
           ttsOverrideEnabled: state.ttsOverrideEnabled,
+          promptOverrideEnabled: state.promptOverrideEnabled,
           ttsSpeed: state.ttsSpeed,
           ttsStability: state.ttsStability,
         })
@@ -308,7 +350,9 @@
       if (typeof saved.toneTempo === "number") state.toneTempo = saved.toneTempo;
       if (typeof saved.toneWarmth === "number") state.toneWarmth = saved.toneWarmth;
       if (typeof saved.customToneNote === "string") state.customToneNote = saved.customToneNote;
+      if (typeof saved.toneForcePerMsg === "boolean") state.toneForcePerMsg = saved.toneForcePerMsg;
       if (typeof saved.ttsOverrideEnabled === "boolean") state.ttsOverrideEnabled = saved.ttsOverrideEnabled;
+      if (typeof saved.promptOverrideEnabled === "boolean") state.promptOverrideEnabled = saved.promptOverrideEnabled;
       if (typeof saved.ttsSpeed === "number") state.ttsSpeed = saved.ttsSpeed;
       if (typeof saved.ttsStability === "number") state.ttsStability = saved.ttsStability;
     } catch (_) {}
@@ -325,7 +369,9 @@
     if (customToneInput && document.activeElement !== customToneInput) {
       customToneInput.value = state.customToneNote;
     }
+    if (toneForcePerMsgToggle) toneForcePerMsgToggle.checked = state.toneForcePerMsg;
     if (ttsOverrideToggle) ttsOverrideToggle.checked = state.ttsOverrideEnabled;
+    if (promptOverrideToggle) promptOverrideToggle.checked = state.promptOverrideEnabled;
     if (ttsSpeedSlider) ttsSpeedSlider.value = String(Math.round(state.ttsSpeed * 100));
     if (ttsSpeedVal) ttsSpeedVal.textContent = `${state.ttsSpeed.toFixed(2)}x`;
     if (ttsStabilitySlider) ttsStabilitySlider.value = String(Math.round(state.ttsStability * 100));
@@ -650,11 +696,12 @@
     convolver.buffer = createBedroomImpulse(audioCtx);
 
     compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.value = -9;
-    compressor.knee.value = 16;
-    compressor.ratio.value = 3.5;
-    compressor.attack.value = 0.005;
-    compressor.release.value = 0.14;
+    // Gentle safety limiter only — preserve full whisper-to-expressive vocal dynamics
+    compressor.threshold.value = -3;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 2.0;
+    compressor.attack.value = 0.008;
+    compressor.release.value = 0.16;
 
     masterGain = audioCtx.createGain();
     masterGain.gain.value = state.masterVolume;
@@ -1659,7 +1706,8 @@
       ws = new WebSocket(wsUrl);
 
       ws.onopen = async () => {
-        // Send voice override (and optional TTS speed/stability when opted in) upon handshake
+        // Send voice override (and optional TTS/Prompt overrides when opted in) upon handshake
+        const configOverride = {};
         const ttsOverride = {};
         if (overrideVoiceId) ttsOverride.voice_id = overrideVoiceId;
         if (state.ttsOverrideEnabled) {
@@ -1667,12 +1715,21 @@
           ttsOverride.stability = state.ttsStability;
         }
         if (Object.keys(ttsOverride).length > 0) {
+          configOverride.tts = ttsOverride;
+        }
+        if (state.promptOverrideEnabled) {
+          const directive = buildConversationToneDirective() || "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs], [laughs] 等）を場面に応じて積極的に使い、抑揚と感情を豊かに表現してください。";
+          configOverride.agent = {
+            prompt: {
+              prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
+            },
+          };
+        }
+        if (Object.keys(configOverride).length > 0) {
           ws.send(
             JSON.stringify({
               type: "conversation_initiation_client_data",
-              conversation_config_override: {
-                tts: ttsOverride,
-              },
+              conversation_config_override: configOverride,
             })
           );
         }
@@ -1758,12 +1815,13 @@
 
       ws.onclose = (ev) => {
         if (ev.code === 1008 || (ev.reason && ev.reason.toLowerCase().includes("override"))) {
-          if (state.ttsOverrideEnabled) {
+          if (state.ttsOverrideEnabled || state.promptOverrideEnabled) {
             state.ttsOverrideEnabled = false;
+            state.promptOverrideEnabled = false;
             saveTonePrefs();
             updateToneUi();
             showError(
-              "TTS 速度・安定性の直接オーバーライドが Agent 側で許可されていないため自動で OFF に戻しました。そのまま再接続すると会話トーンカスタム（contextual_update）が安全に効きます。"
+              "TTS / Prompt の直接オーバーライドが Agent 側で未許可だったため自動で OFF に戻しました。そのまま再接続すると「強反映＋contextual_update」で安全に動作します。"
             );
           } else {
             showError(
@@ -2141,8 +2199,10 @@
     }
     stopFixedClip(0.16);
     awaitingTurnResponse = true;
-    recordUserTurnUsage(text, false);
-    ws.send(JSON.stringify({ type: "user_message", text }));
+    const inlinePrefix = state.toneForcePerMsg ? buildShortInlineTonePrefix() : "";
+    const wireText = inlinePrefix ? `${inlinePrefix}${text}` : text;
+    recordUserTurnUsage(wireText, false);
+    ws.send(JSON.stringify({ type: "user_message", text: wireText }));
     appendCaption("user", text);
     textChatInput.value = "";
   });
@@ -2233,9 +2293,22 @@
       pushLiveToneContext(true);
     });
   }
+  if (toneForcePerMsgToggle) {
+    toneForcePerMsgToggle.addEventListener("change", () => {
+      state.toneForcePerMsg = toneForcePerMsgToggle.checked;
+      saveTonePrefs();
+    });
+  }
   if (ttsOverrideToggle) {
     ttsOverrideToggle.addEventListener("change", () => {
       state.ttsOverrideEnabled = ttsOverrideToggle.checked;
+      saveTonePrefs();
+      updateToneUi();
+    });
+  }
+  if (promptOverrideToggle) {
+    promptOverrideToggle.addEventListener("change", () => {
+      state.promptOverrideEnabled = promptOverrideToggle.checked;
       saveTonePrefs();
       updateToneUi();
     });
