@@ -35,6 +35,16 @@
   const clearClipsBtn = document.getElementById("clearClipsBtn");
   const autoIntervalSelect = document.getElementById("autoIntervalSelect");
   const cueLengthSelect = document.getElementById("cueLengthSelect");
+  const airBridgeToggle = document.getElementById("airBridgeToggle");
+  const usageStateBadge = document.getElementById("usageStateBadge");
+  const usageTokensTotal = document.getElementById("usageTokensTotal");
+  const usageTokensSplit = document.getElementById("usageTokensSplit");
+  const usageElapsed = document.getElementById("usageElapsed");
+  const usageAudioSec = document.getElementById("usageAudioSec");
+  const usageTtsChars = document.getElementById("usageTtsChars");
+  const usageTurns = document.getElementById("usageTurns");
+  const usageCostYen = document.getElementById("usageCostYen");
+  const usageSavedClips = document.getElementById("usageSavedClips");
   const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
@@ -88,8 +98,9 @@
     contextLinked: true,
     preferFixedClips: true,
     fixedLoopRunning: false,
-    autoInterval: "mid", // fast | mid | slow
-    cueLength: "long", // short | long
+    autoInterval: "seamless", // seamless | relaxed | slow
+    cueLength: "sparse", // sparse | balanced | dense
+    airBridgeEnabled: true,
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
@@ -131,7 +142,10 @@
   let activeFixedClipSource = null;
   let activeFixedClipGain = null;
   let fixedLoopTimer = null;
+  let airBridgeNodes = [];
   let testNodes = [];
+  let usageTicker = null;
+  let awaitingTurnResponse = false;
   let wakeLock = null;
   let sleepInterval = null;
   let sleepEndEpoch = 0;
@@ -513,95 +527,256 @@
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
-  // --- Native ElevenLabs ASMR Relaxation Director (19 rich non-repeating textures & onomatopoeia) ---
+  // --- Prototype Call Token & Usage Monitor (web/ only) ---
+  const usage = {
+    active: false,
+    finalized: false,
+    startEpoch: 0,
+    endEpoch: 0,
+    elapsedSec: 0,
+    agentAudioSec: 0,
+    savedClips: 0,
+    savedAudioSec: 0,
+    cueTurns: 0,
+    chatTurns: 0,
+    ttsChars: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    rollingHistoryTokens: 0,
+  };
+
+  function estimateTokensJa(text) {
+    if (!text) return 0;
+    const clean = String(text).trim();
+    if (!clean) return 0;
+    // Japanese/mixed text averages ~1.35 tokens per character
+    return Math.max(1, Math.round(clean.length * 1.35));
+  }
+
+  function formatMmSs(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function updateUsageUi() {
+    if (!usageTokensTotal) return;
+    const totalTok = usage.inputTokens + usage.outputTokens;
+    const elapsedMin = usage.elapsedSec / 60;
+    // ElevenLabs Agents standard ~$0.09/min (~13.5 JPY/min), with 95% discount during >10s silence
+    const activeSec = Math.min(usage.elapsedSec, usage.agentAudioSec + (usage.cueTurns + usage.chatTurns) * 3.5);
+    const quietSec = Math.max(0, usage.elapsedSec - activeSec);
+    const estYen = (activeSec / 60) * 13.5 + (quietSec / 60) * 1.2;
+
+    usageTokensTotal.textContent = `${totalTok.toLocaleString()} tok`;
+    usageTokensSplit.textContent = `入 ${usage.inputTokens.toLocaleString()} / 出 ${usage.outputTokens.toLocaleString()}`;
+    usageElapsed.textContent = formatMmSs(usage.elapsedSec);
+    usageAudioSec.textContent = `音声 ${formatMmSs(usage.agentAudioSec)}`;
+    usageTtsChars.textContent = `${usage.ttsChars.toLocaleString()} 文字`;
+    usageTurns.textContent = `自動 ${usage.cueTurns} / 会話 ${usage.chatTurns}`;
+    usageCostYen.textContent = `¥${estYen.toFixed(1)}`;
+    usageSavedClips.textContent = `固定節約 ${usage.savedClips}回`;
+
+    if (usageStateBadge) {
+      if (usage.active) {
+        usageStateBadge.textContent = `計測中 (${elapsedMin.toFixed(1)}分)`;
+        usageStateBadge.className = "usage-badge live";
+      } else if (usage.finalized) {
+        usageStateBadge.textContent = "通話終了・確定";
+        usageStateBadge.className = "usage-badge final";
+      } else {
+        usageStateBadge.textContent = "待機中";
+        usageStateBadge.className = "usage-badge";
+      }
+    }
+  }
+
+  function startUsageSession() {
+    stopUsageTicker();
+    usage.active = true;
+    usage.finalized = false;
+    usage.startEpoch = Date.now();
+    usage.endEpoch = 0;
+    usage.elapsedSec = 0;
+    usage.agentAudioSec = 0;
+    usage.savedClips = 0;
+    usage.savedAudioSec = 0;
+    usage.cueTurns = 0;
+    usage.chatTurns = 0;
+    usage.ttsChars = 0;
+    usage.inputTokens = 0;
+    usage.outputTokens = 0;
+    usage.rollingHistoryTokens = 320; // Estimated base Agent system prompt tokens
+    updateUsageUi();
+    usageTicker = setInterval(() => {
+      if (!usage.active) return;
+      usage.elapsedSec = (Date.now() - usage.startEpoch) / 1000;
+      updateUsageUi();
+    }, 1000);
+  }
+
+  function stopUsageTicker() {
+    if (usageTicker) {
+      clearInterval(usageTicker);
+      usageTicker = null;
+    }
+  }
+
+  function finalizeUsageSession() {
+    if (!usage.active) return;
+    stopUsageTicker();
+    usage.active = false;
+    usage.finalized = true;
+    usage.endEpoch = Date.now();
+    usage.elapsedSec = (usage.endEpoch - usage.startEpoch) / 1000;
+    updateUsageUi();
+
+    const totalTok = usage.inputTokens + usage.outputTokens;
+    appendCaption(
+      "agent",
+      `[計測結果] 通話 ${formatMmSs(usage.elapsedSec)} / AI音声 ${formatMmSs(usage.agentAudioSec)} / 推定 ${totalTok.toLocaleString()} tok (TTS ${usage.ttsChars}文字)`
+    );
+  }
+
+  function recordUserTurnUsage(text, isAutoCue = false) {
+    if (!usage.active) return;
+    const msgTok = estimateTokensJa(text);
+    // LLM reads system prompt + rolling history + new message on each turn
+    usage.inputTokens += Math.min(3500, usage.rollingHistoryTokens) + msgTok;
+    usage.rollingHistoryTokens = Math.min(3500, usage.rollingHistoryTokens + msgTok);
+    if (isAutoCue) {
+      usage.cueTurns += 1;
+    } else {
+      usage.chatTurns += 1;
+    }
+    updateUsageUi();
+  }
+
+  function recordAgentTurnUsage(text) {
+    if (!usage.active || !text) return;
+    const outTok = estimateTokensJa(text);
+    usage.outputTokens += outTok;
+    usage.rollingHistoryTokens = Math.min(3500, usage.rollingHistoryTokens + outTok);
+    usage.ttsChars += String(text).length;
+    updateUsageUi();
+  }
+
+  function recordExactTokenUsageIfProvided(msg) {
+    if (!usage.active || !msg) return;
+    const u = msg.usage || msg.token_usage || msg.agent_response_event?.usage;
+    if (!u) return;
+    if (typeof u.input_tokens === "number") usage.inputTokens = u.input_tokens;
+    if (typeof u.output_tokens === "number") usage.outputTokens = u.output_tokens;
+    updateUsageUi();
+  }
+
+  // --- Ultra-Subtle Room-Air Bridge (eliminates abrupt digital silence cuts between ASMR turns) ---
+  function startAirBridge() {
+    stopAirBridge();
+    if (!state.airBridgeEnabled || !state.connected) return;
+    const ctx = ensureAudioContext();
+    const sr = ctx.sampleRate;
+    const buf = ctx.createBuffer(1, sr * 5, sr);
+    const ch = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < ch.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.025;
+      b1 = 0.985 * b1 + w * 0.028;
+      b2 = 0.950 * b2 + w * 0.036;
+      const swell = 0.65 + 0.35 * Math.sin((2 * Math.PI * i) / (sr * 5.0));
+      ch[i] = (b0 + b1 + b2) * 0.012 * swell; // Ultra-quiet warm bedroom air (-42 to -46 dBFS)
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1100;
+
+    const g = ctx.createGain();
+    const now = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.55, now + 0.8);
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(inputBus);
+    src.start(now);
+    airBridgeNodes = [src, lp, g];
+  }
+
+  function stopAirBridge() {
+    for (const node of airBridgeNodes) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch (_) {}
+    }
+    airBridgeNodes = [];
+  }
+
+  // --- Native ElevenLabs ASMR Relaxation Director (45 rich non-repeating textures across 6 categories) ---
   const ASMR_TEXTURE_POOLS = {
     breath: [
-      {
-        theme: "耳元でゆっくり穏やかな寝息と温かい吐息（すぅ、ふぅ、はぁ、ん……）",
-        tags: "`[sighs]`, `[exhales]`",
-      },
-      {
-        theme: "眠りを誘うような深い呼吸のリズム（すぅー……ふぅー……、息の抜け感）",
-        tags: "`[exhales]`, `[softly]`",
-      },
-      {
-        theme: "うとうとまどろむ静かな寝息と小さな喉の音（すぅ……んん……ふぅ……）",
-        tags: "`[exhales]`, `[gulps]`",
-      },
+      { theme: "耳元でゆっくり穏やかな寝息と温かい吐息（すぅ……、ふぅ……）", tags: "`[sighs]`, `[exhales]`" },
+      { theme: "眠りを誘う深い呼吸のリズム（すぅー……、ふぅー……、息の抜け感）", tags: "`[exhales]`, `[softly]`" },
+      { theme: "うとうとまどろむ静かな寝息と小さな喉の音（すぅ……、ん……、ふぅ……）", tags: "`[exhales]`, `[gulps]`" },
+      { theme: "隣で一緒に深呼吸を合わせる静かな息遣い（すぅ……、ゆっくり吐いて……、ふぅ……）", tags: "`[exhales]`, `[whispers]`" },
+      { theme: "枕に顔をうずめるような柔らかくくぐもった寝息（ん……、すぅ……、はぁ……）", tags: "`[softly]`, `[sighs]`" },
+      { theme: "耳たぶに温かい息がそっとかかる緩やかな吐息（ふぅ……、はぁ……）", tags: "`[exhales]`, `[whispers]`" },
+      { theme: "もうすぐ眠りに落ちそうな途切れ途切れの浅い寝息（すぅ……、んぅ……）", tags: "`[softly]`, `[exhales]`" },
+      { theme: "肩の力がすっと抜ける長い安堵のため息（はぁ……、ふぅ……、楽にして……）", tags: "`[sighs]`, `[softly]`" },
     ],
     koshi: [
-      {
-        theme: "竹の耳かきで優しくかく音（こしこし、かりかり、ざくざく、こしょこしょ）",
-        tags: "`[whispers]`",
-      },
-      {
-        theme: "ふわふわの梵天や羽根で耳をくすぐる音（ふさふさ、さわさわ、ふわっ、こしょこしょ）",
-        tags: "`[whispers]`, `[softly]`",
-      },
-      {
-        theme: "柔らかい綿棒で耳の中をくるくる撫でる音（くるくる、しこしこ、こしこし、ぬりぬり）",
-        tags: "`[whispers]`",
-      },
-      {
-        theme: "繊細な耳元タッピングと乾いたかすれ音（かさかさ、しゃりしゃり、とんとん、さくさく）",
-        tags: "`[whispers]`",
-      },
+      { theme: "竹の耳かきでゆっくり優しくかく音（こし……、かりっ……、こしこし……）", tags: "`[whispers]`" },
+      { theme: "ふわふわの梵天で耳の入り口をくすぐる音（ふさふさ……、ふわっ……、さわ……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "柔らかい綿棒で耳の中をくるくる撫でる音（くるくる……、こし……、ぬり……）", tags: "`[whispers]`" },
+      { theme: "繊細な耳元タッピングと乾いたかすれ音（かさ……、とんとん……、しゃり……）", tags: "`[whispers]`" },
+      { theme: "羽根で耳の輪郭をそっとなぞるくすぐったい音（ふわぁ……、こしょ……、さらさら……）", tags: "`[whispers]`, `[exhales]`" },
+      { theme: "奥の方を慎重にゆっくりかき出す落ち着いた耳掃除（かり……、ざくっ……、ゆっくりね……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "耳たぶを指先で優しくこすって温める音（すりすり……、くしゅっ……、あったかいね……）", tags: "`[whispers]`, `[sighs]`" },
+      { theme: "細かいブラシで耳まわりを払い落とす軽い音（さっ……、さらっ……、ふわ……）", tags: "`[whispers]`" },
     ],
     sasu: [
-      {
-        theme: "頭や頬を優しく撫でるリラックス音（さすさす、なでなで、よしよし、ふわっ）",
-        tags: "`[whispers]`, `[softly]`",
-      },
-      {
-        theme: "こめかみや首筋をゆっくりほぐす音（もみもみ、くるくる、ぎゅっ、すーっ）",
-        tags: "`[whispers]`, `[sighs]`",
-      },
-      {
-        theme: "背中を優しくさすって寝かしつける音（ごしごし、ぽんぽん、とんとん、さすさす）",
-        tags: "`[whispers]`",
-      },
+      { theme: "頭をゆっくり撫でる優しい労わり（なでなで……、よしよし……、えらいね……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "こめかみや首筋をゆっくりほぐす音（もみもみ……、くるくる……、力抜いて……）", tags: "`[whispers]`, `[sighs]`" },
+      { theme: "背中を優しくさすって寝かしつける音（さすさす……、とんとん……、ぽんぽん……）", tags: "`[whispers]`" },
+      { theme: "頬をそっと包み込んで撫でる温かい音（ふわっ……、なで……、大丈夫だよ……）", tags: "`[softly]`, `[exhales]`" },
+      { theme: "髪を指でゆっくり梳かす穏やかな音（さらさら……、すーっ……、いい子……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "疲れた肩をそっと押して労わる静かな音（ぎゅっ……、ふぅ……、今日も頑張ったね……）", tags: "`[sighs]`, `[whispers]`" },
+      { theme: "手のひらで耳を優しく覆って温める音（ぎゅー……、あったかい……、すぅ……）", tags: "`[softly]`, `[exhales]`" },
+      { theme: "お布団を肩まで掛け直してとんとんする音（とんとん……、ぽん……、ぬくぬく……）", tags: "`[whispers]`, `[softly]`" },
     ],
     kiss: [
-      {
-        theme: "耳元でやさしいキス音と柔らかいリップ系オノマトペ（ちゅ、ちゅこちゅこ、ん……、ぴとっ）",
-        tags: "`[whispers]`, `[kisses]`",
-      },
-      {
-        theme: "耳元ではじける炭酸泡の心地よい音（しゅわしゅわ、ぷちぷち、ぱちぱち、ふわぁ）",
-        tags: "`[whispers]`",
-      },
-      {
-        theme: "温かいオイルやクリームを耳元になじませるしっとり音（とろっ、とろとろ、ぽたぽた、ぬりぬり）",
-        tags: "`[whispers]`, `[softly]`",
-      },
+      { theme: "耳元にそっと触れるやさしいキス音と吐息（ちゅ……、ん……、ふぅ……）", tags: "`[whispers]`, `[kisses]`" },
+      { theme: "耳元ではじける炭酸泡の心地よい音（しゅわ……、ぷちぷち……、ふわぁ……）", tags: "`[whispers]`" },
+      { theme: "温かいオイルを耳元になじませるしっとり音（とろっ……、ぬりぬり……、ぽた……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "耳のそばにぴとっと寄り添う甘い吐息（ぴとっ……、ん……、ここだよ……）", tags: "`[whispers]`, `[exhales]`" },
+      { theme: "頬やおでこへの優しいおやすみキス音（ちゅっ……、おやすみ……、ふふ……）", tags: "`[kisses]`, `[softly]`" },
+      { theme: "保湿クリームを耳たぶにゆっくり伸ばす柔らかな音（しっとり……、くるくる……、とろとろ……）", tags: "`[whispers]`, `[softly]`" },
+      { theme: "甘く寄り添う小さなリップ音と吐息（んっ……、ちゅ……、すぅ……）", tags: "`[kisses]`, `[exhales]`" },
     ],
     hum: [
-      {
-        theme: "安心させる「しーっ」という静かな息音と小さなハミング（しー……、んん〜……）",
-        tags: "`[shushes]`, `[hums]`",
-      },
-      {
-        theme: "子守唄のようにゆったり途切れ途切れの鼻歌と吐息（ん〜……ふぅ……、らら……）",
-        tags: "`[hums]`, `[sighs]`",
-      },
-      {
-        theme: "夜の静けさや温もりを感じるごく短い単語と吐息（あったかい……、しずか……、ふわふわ……）",
-        tags: "`[whispers]`, `[exhales]`",
-      },
+      { theme: "安心させる静かな「しーっ」と低いハミング（しー……、んん〜……）", tags: "`[shushes]`, `[hums]`" },
+      { theme: "子守唄のように途切れ途切れの鼻歌と吐息（ん〜……、らら……、ふぅ……）", tags: "`[hums]`, `[sighs]`" },
+      { theme: "夜の温もりを感じるごく短い単語と吐息（あったかい……、しずか……、大丈夫……）", tags: "`[whispers]`, `[exhales]`" },
+      { theme: "雨音に溶けるような単調で眠いハミング（んー……、ん〜……、すぅ……）", tags: "`[hums]`, `[softly]`" },
+      { theme: "心臓の鼓動をなぞるようなゆっくりした低い鼻歌（ん……、んー……、ゆっくり……）", tags: "`[hums]`, `[exhales]`" },
+      { theme: "不安を静かにほどく「しーっ、もう考えなくていいよ」の短い囁き", tags: "`[shushes]`, `[whispers]`" },
+      { theme: "眠りのリズムを刻むごく小さな子守唄ハミング（ら〜……、ふぅ……、ん〜……）", tags: "`[hums]`, `[softly]`" },
     ],
     yawn: [
-      {
-        theme: "眠そうな小さなあくびと力が抜ける吐息（ふぁ……、んん……、ふぅ……）",
-        tags: "`[yawns]`, `[sighs]`",
-      },
-      {
-        theme: "くすっと優しい小さな笑い声と耳元の柔らかい息遣い（ふふ……、んふ……、すぅ……）",
-        tags: "`[giggles]`, `[whispers]`",
-      },
-      {
-        theme: "隣で一緒に眠り落ちそうな穏やかなうとうと音（ん……、すぅ……、ふぅ……）",
-        tags: "`[softly]`, `[exhales]`",
-      },
+      { theme: "眠そうな小さなあくびと力が抜ける吐息（ふぁ……、んん……、ふぅ……）", tags: "`[yawns]`, `[sighs]`" },
+      { theme: "くすっと優しい小さな笑い声と柔らかい息遣い（ふふ……、んふ……、すぅ……）", tags: "`[giggles]`, `[whispers]`" },
+      { theme: "隣で一緒に眠り落ちそうな穏やかなうとうと音（ん……、すぅ……、もう眠いね……）", tags: "`[softly]`, `[exhales]`" },
+      { theme: "まぶたが重くなるのをそっと見守る囁き（目、閉じて……、すぅ……、そのまま……）", tags: "`[whispers]`, `[exhales]`" },
+      { theme: "こっくり舟を漕ぐような小さな吐息とあくび（ふぁぁ……、ん……、あったかいね……）", tags: "`[yawns]`, `[softly]`" },
+      { theme: "夢の入り口へ誘うごく静かなおやすみの声（おやすみ……、ふぅ……、すぅ……）", tags: "`[softly]`, `[sighs]`" },
+      { theme: "もう何も考えず溶けていくような脱力の息音（はぁ……、んぅ……、すぅ……）", tags: "`[exhales]`, `[softly]`" },
     ],
   };
 
@@ -775,19 +950,24 @@
     };
 
     src.start(now);
+    if (usage.active) {
+      usage.savedClips += 1;
+      usage.savedAudioSec += clip.buffer ? clip.buffer.duration : 0;
+      updateUsageUi();
+    }
     const meta = DirectorLib.CATEGORY_META[category] || DirectorLib.CATEGORY_META.breath;
     updateContextBadgeUi(`固定再生 (0cr): ${meta.shortLabel} - ${clip.title}`);
   }
 
   function getAutoDelayMs() {
-    let minMs = 8000;
-    let maxMs = 14000;
-    if (state.autoInterval === "fast") {
-      minMs = 5000;
-      maxMs = 9000;
+    let minMs = 1200;
+    let maxMs = 3200;
+    if (state.autoInterval === "relaxed") {
+      minMs = 3500;
+      maxMs = 6500;
     } else if (state.autoInterval === "slow") {
-      minMs = 14000;
-      maxMs = 24000;
+      minMs = 7500;
+      maxMs = 13000;
     }
     return minMs + Math.random() * (maxMs - minMs);
   }
@@ -870,13 +1050,20 @@
   function buildAsmrCue(kind, variantIdx = null, earLabel = "耳元") {
     const pool = ASMR_TEXTURE_POOLS[kind] || ASMR_TEXTURE_POOLS.breath;
     const chosen = variantIdx !== null ? pool[variantIdx % pool.length] : pool[Math.floor(Math.random() * pool.length)];
-    const paceHint =
-      state.cueLength === "short"
-        ? "三点リーダーで間を取りながら2〜4回ほど短く囁いてください。"
-        : "三点リーダー（……）で間を取りながら8〜12回ほど、リズムや強弱に少し変化をつけてゆったり長く連続で囁いてください。";
+    let paceHint;
+    if (state.cueLength === "sparse") {
+      paceHint =
+        "言葉を詰め込まず、息を混ぜながらごく少ない2〜4拍だけをゆっくり疎めに囁いてください。拍と拍の間に長い余白（……　……）を挟み、出だしと終わりを必ず小さな吐息で自然にフェードさせてください。";
+    } else if (state.cueLength === "balanced") {
+      paceHint =
+        "三点リーダー（……）でたっぷりと間を取りながら4〜6拍ほど、息づかいを中心に穏やかなテンポで囁き、終わりは吐息で自然に余韻を残してください。";
+    } else {
+      paceHint =
+        "三点リーダー（……）で間と強弱をつけながら8〜10拍ほど連続で囁いてください。";
+    }
     return (
-      `[演出指示] ${earLabel}で、会話や質問は入れずに「${chosen.theme}」を自然に演じてください。` +
-      `使えるタグ: ${chosen.tags}。直前の発話と全く同じ語彙・並びを繰り返さず、独自の自然な表現に変えて、${paceHint}`
+      `[演出指示] ${earLabel}で、会話や挨拶・質問は入れずに「${chosen.theme}」を自然に演じてください。` +
+      `使えるタグ: ${chosen.tags}。直前の発話と同じ語彙の繰り返しを避け、${paceHint}`
     );
   }
 
@@ -898,19 +1085,30 @@
       state.targetZ = optionalPos.z;
     }
     clearAutoStreamTimer();
+    awaitingTurnResponse = true;
+    recordUserTurnUsage(cueText, true);
     ws.send(JSON.stringify({ type: "user_message", text: cueText }));
+  }
+
+  function getRemainingAgentAudioMs() {
+    if (!audioCtx || activeSources.length === 0) return 0;
+    return Math.max(0, (nextPlayTime - audioCtx.currentTime) * 1000);
   }
 
   function scheduleNextAutoStreamTurn() {
     clearAutoStreamTimer();
     if (!state.autoStreamEnabled || !state.connected) return;
 
-    const delayMs = getAutoDelayMs();
+    // Anchor delay to the ACTUAL end of queued audio so silence gaps stay short & seamless
+    const remainingAudioMs = getRemainingAgentAudioMs();
+    const delayMs = remainingAudioMs + getAutoDelayMs();
+
     autoStreamTimer = setTimeout(() => {
+      autoStreamTimer = null;
       if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
         return;
       }
-      if (activeSources.length > 0 || activeFixedClipSource || state.micActive) {
+      if (activeSources.length > 0 || activeFixedClipSource || state.micActive || awaitingTurnResponse) {
         scheduleNextAutoStreamTurn();
         return;
       }
@@ -997,10 +1195,21 @@
     const pcm16 = base64ToInt16(base64Audio);
     if (pcm16.length === 0) return;
 
+    const wasIdle = activeSources.length === 0;
     const buffer = audioCtx.createBuffer(1, pcm16.length, outputSampleRate);
     const ch = buffer.getChannelData(0);
+    const fadeSamples = wasIdle ? Math.min(ch.length, Math.floor(outputSampleRate * 0.032)) : 0;
     for (let i = 0; i < pcm16.length; i++) {
-      ch[i] = pcm16[i] / 32768.0;
+      let s = pcm16[i] / 32768.0;
+      if (i < fadeSamples) {
+        s *= i / fadeSamples;
+      }
+      ch[i] = s;
+    }
+
+    if (usage.active) {
+      usage.agentAudioSec += buffer.duration;
+      updateUsageUi();
     }
 
     const src = audioCtx.createBufferSource();
@@ -1018,6 +1227,9 @@
     src.onended = () => {
       const idx = activeSources.indexOf(src);
       if (idx >= 0) activeSources.splice(idx, 1);
+      if (activeSources.length === 0 && state.connected && state.autoStreamEnabled && !state.micActive && !awaitingTurnResponse) {
+        scheduleNextAutoStreamTurn();
+      }
     };
   }
 
@@ -1249,10 +1461,13 @@
 
         state.connecting = false;
         state.connected = true;
+        awaitingTurnResponse = false;
         callBtn.disabled = false;
         callBtn.textContent = "通話を終了";
         callBtn.classList.add("connected");
 
+        startUsageSession();
+        startAirBridge();
         startSilenceKeepalive();
         scheduleNextAutoStreamTurn();
 
@@ -1293,8 +1508,11 @@
         } else if (type === "interruption") {
           stopQueuedAgentAudio();
         } else if (type === "agent_response" && msg.agent_response_event) {
+          awaitingTurnResponse = false;
           const agentText = msg.agent_response_event.agent_response;
           appendCaption("agent", agentText);
+          recordAgentTurnUsage(agentText);
+          recordExactTokenUsageIfProvided(msg);
           handleConversationContext("agent", agentText);
           if (state.mode === "per-turn") {
             state.perTurnSide = -state.perTurnSide;
@@ -1306,6 +1524,7 @@
           const txt = msg.user_transcription_event.user_transcript || "";
           if (!txt.startsWith("[演出指示]")) {
             appendCaption("user", txt);
+            recordUserTurnUsage(txt, false);
             handleConversationContext("user", txt);
           }
           clearAutoStreamTimer();
@@ -1336,11 +1555,14 @@
   function disconnectCall() {
     clearSleepTimer();
     clearAutoStreamTimer();
+    stopAirBridge();
     stopFixedClip(0.16);
     releaseWakeLock();
     stopSilenceKeepalive();
     stopQueuedAgentAudio();
     closeMicrophone();
+    finalizeUsageSession();
+    awaitingTurnResponse = false;
 
     if (ws) {
       try {
@@ -1579,6 +1801,17 @@
     state.cueLength = cueLengthSelect.value;
   });
 
+  if (airBridgeToggle) {
+    airBridgeToggle.addEventListener("change", () => {
+      state.airBridgeEnabled = airBridgeToggle.checked;
+      if (state.airBridgeEnabled && state.connected) {
+        startAirBridge();
+      } else {
+        stopAirBridge();
+      }
+    });
+  }
+
   cueButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const kind = btn.dataset.cue;
@@ -1678,6 +1911,8 @@
       return;
     }
     stopFixedClip(0.16);
+    awaitingTurnResponse = true;
+    recordUserTurnUsage(text, false);
     ws.send(JSON.stringify({ type: "user_message", text }));
     appendCaption("user", text);
     textChatInput.value = "";
@@ -1716,6 +1951,7 @@
   updateVoiceUi();
   updateTalkButtonUi();
   updateFixedClipsSummaryUi();
+  updateUsageUi();
 
   // --- Animation & Spatial Update Loop ---
   function describePosition(x, z) {

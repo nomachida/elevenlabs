@@ -682,3 +682,75 @@ details.settings[open] summary::after {
   border-radius: 9px;
   padding: 8px;
 }
+
+/* Prototype Token & Usage Monitor */
+.usage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.usage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-badge {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+
+.usage-badge.live {
+  color: var(--ok);
+  border-color: rgba(123, 198, 154, 0.45);
+  background: rgba(123, 198, 154, 0.12);
+}
+
+.usage-badge.final {
+  color: var(--warm);
+  border-color: rgba(230, 184, 138, 0.45);
+  background: rgba(230, 184, 138, 0.12);
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.usage-cell {
+  background: var(--surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.usage-val {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.usage-sub {
+  font-size: 10px;
+  color: var(--text-dim);
+}

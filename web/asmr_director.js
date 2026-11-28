@@ -427,7 +427,7 @@
 
     _recordHistory(key) {
       this.recentHistory.push(key);
-      if (this.recentHistory.length > 5) {
+      if (this.recentHistory.length > 10) {
         this.recentHistory.shift();
       }
     }

@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -140,6 +140,35 @@
       <div style="opacity: 0.65;">通話を開始すると、無言のあいだ自動で寝息・吐息・オノマトペを囁きます。上のリクエストボタンで今すぐ鳴らすこともできます。</div>
     </section>
 
+    <section id="usageCard" class="usage-card" aria-label="通話トークン・消費モニター">
+      <div class="usage-header">
+        <span class="mode-title">通話トークン・消費モニター（試作計測）</span>
+        <span id="usageStateBadge" class="usage-badge">待機中</span>
+      </div>
+      <div class="usage-grid">
+        <div class="usage-cell">
+          <span class="usage-label">推定トークン合計</span>
+          <strong id="usageTokensTotal" class="usage-val">0 tok</strong>
+          <span id="usageTokensSplit" class="usage-sub">入 0 / 出 0</span>
+        </div>
+        <div class="usage-cell">
+          <span class="usage-label">通話時間 / AI音声</span>
+          <strong id="usageElapsed" class="usage-val">00:00</strong>
+          <span id="usageAudioSec" class="usage-sub">音声 00:00</span>
+        </div>
+        <div class="usage-cell">
+          <span class="usage-label">TTS文字 / ターン</span>
+          <strong id="usageTtsChars" class="usage-val">0 文字</strong>
+          <span id="usageTurns" class="usage-sub">自動 0 / 会話 0</span>
+        </div>
+        <div class="usage-cell">
+          <span class="usage-label">推定コスト目安</span>
+          <strong id="usageCostYen" class="usage-val">¥0.0</strong>
+          <span id="usageSavedClips" class="usage-sub">固定節約 0回</span>
+        </div>
+      </div>
+    </section>
+
     <details class="settings">
       <summary>詳細設定（ID 設定・間隔・音質・タイマー）</summary>
       <div class="settings-body">
@@ -243,23 +272,31 @@
 
         <div class="field">
           <div class="field-row">
-            <label for="autoIntervalSelect">無音時の自動リラックス間隔</label>
+            <label for="autoIntervalSelect">音声終了後のつなぎ余白（シームレス調整）</label>
           </div>
           <select id="autoIntervalSelect">
-            <option value="fast">短め（5〜9秒ごと）</option>
-            <option value="mid" selected>ふつう（8〜14秒ごと）</option>
-            <option value="slow">ゆったり（14〜24秒ごと）</option>
+            <option value="seamless" selected>シームレス・一呼吸（終了後 1.2〜3.2秒・推奨）</option>
+            <option value="relaxed">ゆったり呼吸（終了後 3.5〜6.5秒）</option>
+            <option value="slow">静寂多め（終了後 7.5〜13秒）</option>
           </select>
         </div>
 
         <div class="field">
           <div class="field-row">
-            <label for="cueLengthSelect">1回のオノマトペ・吐息の長さ</label>
+            <label for="cueLengthSelect">1回のセリフ密度・余白</label>
           </div>
           <select id="cueLengthSelect">
-            <option value="short">短め（2〜4回）</option>
-            <option value="long" selected>長め・ゆったり（8〜12回連続）</option>
+            <option value="sparse" selected>ゆったり疎め・余白多め（2〜4拍・シームレス推奨）</option>
+            <option value="balanced">ふつう（4〜6拍・息づかい中心）</option>
+            <option value="dense">濃いめ連続（8〜10拍）</option>
           </select>
+        </div>
+
+        <div class="field">
+          <label class="lock-remember">
+            <input id="airBridgeToggle" type="checkbox" checked />
+            <span>セリフ間の切れ目を馴染ませる極小の空気感ベッド（無音ブツ切り防止）</span>
+          </label>
         </div>
 
         <div class="field">
@@ -310,7 +347,7 @@
     </details>
   </main>
 
-  <script src="./asmr_director.js?v=11"></script>
-  <script src="./app.js?v=11"></script>
+  <script src="./asmr_director.js?v=12"></script>
+  <script src="./app.js?v=12"></script>
 </body>
 </html>
