@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -228,6 +228,36 @@
       </div>
     </section>
 
+    <details id="captureCard" class="capture-card" open>
+      <summary class="tone-summary">
+        <span class="mode-title">AI返答テイク採取・保存（0cr再利用 ＆ YoruNeプリセット化）</span>
+        <span id="captureSummaryBadge" class="voice-badge">採取 0 / 保存 0</span>
+      </summary>
+      <div class="capture-body">
+        <div class="capture-top-row">
+          <label class="lock-remember">
+            <input id="captureAiOnlyToggle" type="checkbox" checked />
+            <span>ElevenLabs 返答音声のみ自動記録（マイク非録音）</span>
+          </label>
+          <select id="exportCharSlugSelect" class="mini-select" aria-label="YoruNe書出先キャラ">
+            <option value="shizuku">YoruNe: しずく</option>
+            <option value="hinata">YoruNe: ひなた</option>
+            <option value="ren">YoruNe: れん</option>
+          </select>
+        </div>
+
+        <div class="capture-actions">
+          <button id="saveSelectedTakesBtn" class="mini-btn" type="button">選択を固定保存 (0cr再利用)</button>
+          <button id="downloadSelectedWavBtn" class="mini-btn" type="button">選択WAV書出</button>
+          <button id="exportYoruNeBundleBtn" class="mini-btn" type="button">YoruNe用JSON/SQL書出</button>
+        </div>
+
+        <div id="capturedTakesList" class="takes-list">
+          <div class="hint">通話中に ElevenLabs が返答すると、AI 音声だけがここに1ターンずつ溜まります。良いセリフを選んで保存すると次回から 0 クレジットで再利用＆YoruNe へ転用できます。</div>
+        </div>
+      </div>
+    </details>
+
     <details class="settings">
       <summary>詳細設定（ID 設定・間隔・音質・タイマー）</summary>
       <div class="settings-body">
@@ -442,7 +472,8 @@
     </details>
   </main>
 
-  <script src="./asmr_director.js?v=16"></script>
-  <script src="./app.js?v=16"></script>
+  <script src="./asmr_director.js?v=17"></script>
+  <script src="./clip_recorder.js?v=17"></script>
+  <script src="./app.js?v=17"></script>
 </body>
 </html>

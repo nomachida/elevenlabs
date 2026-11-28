@@ -45,6 +45,13 @@
   const usageTurns = document.getElementById("usageTurns");
   const usageCostYen = document.getElementById("usageCostYen");
   const usageSavedClips = document.getElementById("usageSavedClips");
+  const captureSummaryBadge = document.getElementById("captureSummaryBadge");
+  const captureAiOnlyToggle = document.getElementById("captureAiOnlyToggle");
+  const exportCharSlugSelect = document.getElementById("exportCharSlugSelect");
+  const saveSelectedTakesBtn = document.getElementById("saveSelectedTakesBtn");
+  const downloadSelectedWavBtn = document.getElementById("downloadSelectedWavBtn");
+  const exportYoruNeBundleBtn = document.getElementById("exportYoruNeBundleBtn");
+  const capturedTakesList = document.getElementById("capturedTakesList");
   const cueButtons = Array.from(document.querySelectorAll(".cue-btn"));
   const testAudioBtn = document.getElementById("testAudioBtn");
   const toggleCaptionBtn = document.getElementById("toggleCaptionBtn");
@@ -129,6 +136,7 @@
     autoInterval: "seamless", // seamless | relaxed | slow
     cueLength: "sparse", // sparse | balanced | dense
     airBridgeEnabled: true,
+    captureAiOnly: true,
     binauralDepth: 0.90,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
@@ -1063,6 +1071,7 @@
 
   // Context-Aware Hybrid ASMR Director (shared engine in ./asmr_director.js)
   const DirectorLib = window.YoruNeAsmrDirector;
+  const RecorderLib = window.YoruNeClipRecorder;
   const asmrDirector = new DirectorLib.ContextAsmrDirector();
   const fixedClipsByCategory = {
     breath: [],
@@ -1074,6 +1083,261 @@
   };
   let nextFixedClipId = 1;
   let earSpotIdx = 0;
+
+  // --- AI-Only Turn Take Recorder & IndexedDB Library ---
+  const capturedTakes = []; // newest first: { id, text, category, voicePreset, tonePreset, sampleRate, durationMs, wavBuffer, selected, saved, createdAt }
+  let currentTurnCapture = null;
+  let lastFinalizedTake = null;
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 500);
+  }
+
+  function registerTakeInFixedLibrary(take) {
+    const cat = DirectorLib.CATEGORIES.includes(take.category) ? take.category : "breath";
+    // Remove previous entry if category changed
+    for (const c of DirectorLib.CATEGORIES) {
+      fixedClipsByCategory[c] = fixedClipsByCategory[c].filter((item) => item.id !== take.id);
+    }
+    fixedClipsByCategory[cat].push({
+      id: take.id,
+      title: RecorderLib.buildClipTitleFromText(take.text, cat, 1),
+      wavBuffer: take.wavBuffer,
+      buffer: null,
+      saved: true,
+    });
+    updateFixedClipsSummaryUi();
+  }
+
+  function removeTakeFromFixedLibrary(takeId) {
+    for (const c of DirectorLib.CATEGORIES) {
+      fixedClipsByCategory[c] = fixedClipsByCategory[c].filter((item) => item.id !== takeId);
+    }
+    updateFixedClipsSummaryUi();
+  }
+
+  function renderCapturedTakesUi() {
+    if (!capturedTakesList) return;
+    const savedCount = capturedTakes.filter((t) => t.saved).length;
+    if (captureSummaryBadge) {
+      captureSummaryBadge.textContent = `採取 ${capturedTakes.length} / 保存 ${savedCount}`;
+    }
+
+    if (capturedTakes.length === 0) {
+      capturedTakesList.innerHTML =
+        '<div class="hint">通話中に ElevenLabs が返答すると、AI 音声だけがここに1ターンずつ溜まります。良いセリフを選んで保存すると次回から 0 クレジットで再利用＆YoruNe へ転用できます。</div>';
+      return;
+    }
+
+    capturedTakesList.innerHTML = "";
+    for (const take of capturedTakes) {
+      const row = document.createElement("div");
+      row.className = "take-row" + (take.saved ? " is-saved" : "");
+
+      const top = document.createElement("div");
+      top.className = "take-top";
+
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = Boolean(take.selected);
+      chk.addEventListener("change", () => {
+        take.selected = chk.checked;
+      });
+
+      const textEl = document.createElement("div");
+      textEl.className = "take-text";
+      textEl.textContent = take.text || "(音声テイク・テキスト待機/なし)";
+
+      top.appendChild(chk);
+      top.appendChild(textEl);
+
+      const meta = document.createElement("div");
+      meta.className = "take-meta";
+
+      const info = document.createElement("span");
+      const secStr = `${(take.durationMs / 1000).toFixed(1)}s`;
+      info.innerHTML = `${take.voicePreset} · ${secStr}` + (take.saved ? ' · <span class="take-saved-tag">固定保存済(0cr)</span>' : "");
+
+      const controls = document.createElement("div");
+      controls.className = "take-controls";
+
+      const catSelect = document.createElement("select");
+      catSelect.className = "mini-select";
+      for (const cat of DirectorLib.CATEGORIES) {
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = DirectorLib.CATEGORY_META[cat].shortLabel;
+        if (cat === take.category) opt.selected = true;
+        catSelect.appendChild(opt);
+      }
+      catSelect.addEventListener("change", async () => {
+        take.category = catSelect.value;
+        if (take.saved) {
+          registerTakeInFixedLibrary(take);
+          await RecorderLib.saveClipToDb({
+            id: take.id,
+            text: take.text,
+            category: take.category,
+            voicePreset: take.voicePreset,
+            tonePreset: take.tonePreset,
+            sampleRate: take.sampleRate,
+            durationMs: take.durationMs,
+            wavBuffer: take.wavBuffer,
+            createdAt: take.createdAt,
+          }).catch(() => {});
+        }
+      });
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "take-icon-btn";
+      playBtn.textContent = "▶";
+      playBtn.title = "バイノーラル試聴 (0クレジット)";
+      playBtn.addEventListener("click", () => {
+        playFixedClip(
+          { id: take.id, title: RecorderLib.buildClipTitleFromText(take.text, take.category, 1), wavBuffer: take.wavBuffer, buffer: null },
+          take.category
+        ).catch((err) => showError(`試聴エラー: ${err.message || err}`));
+      });
+
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "take-icon-btn";
+      dlBtn.textContent = "WAV";
+      dlBtn.title = "単体WAV保存";
+      dlBtn.addEventListener("click", () => {
+        const fname = RecorderLib.buildYoruNeFilename({
+          voicePreset: take.voicePreset,
+          category: take.category,
+          index: 1,
+          ext: "wav",
+        });
+        triggerBlobDownload(new Blob([take.wavBuffer], { type: "audio/wav" }), fname);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "take-icon-btn";
+      delBtn.textContent = "✕";
+      delBtn.title = "削除";
+      delBtn.addEventListener("click", async () => {
+        const idx = capturedTakes.indexOf(take);
+        if (idx >= 0) capturedTakes.splice(idx, 1);
+        if (take.saved) {
+          removeTakeFromFixedLibrary(take.id);
+          await RecorderLib.deleteClipFromDb(take.id).catch(() => {});
+        }
+        renderCapturedTakesUi();
+      });
+
+      controls.appendChild(catSelect);
+      controls.appendChild(playBtn);
+      controls.appendChild(dlBtn);
+      controls.appendChild(delBtn);
+
+      meta.appendChild(info);
+      meta.appendChild(controls);
+
+      row.appendChild(top);
+      row.appendChild(meta);
+      capturedTakesList.appendChild(row);
+    }
+  }
+
+  function flushCurrentTurnCapture() {
+    if (!currentTurnCapture) return;
+    if (currentTurnCapture.finalizeTimer) {
+      clearTimeout(currentTurnCapture.finalizeTimer);
+      currentTurnCapture.finalizeTimer = null;
+    }
+    const cap = currentTurnCapture;
+    currentTurnCapture = null;
+
+    const merged = RecorderLib.concatInt16Chunks(cap.chunks);
+    const durationMs = (merged.length / cap.sampleRate) * 1000;
+    if (durationMs < 250) return; // Ignore tiny noise blips
+
+    const wavBuffer = RecorderLib.encodePcm16ToWavBuffer(merged, cap.sampleRate);
+    const take = {
+      id: `take-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: cap.text || "",
+      category: cap.category || asmrDirector.primaryCategory || "breath",
+      voicePreset: cap.voicePreset || state.voicePreset,
+      tonePreset: cap.tonePreset || state.tonePreset,
+      sampleRate: cap.sampleRate,
+      durationMs: Math.round(durationMs),
+      wavBuffer,
+      selected: false,
+      saved: false,
+      createdAt: Date.now(),
+    };
+    capturedTakes.unshift(take);
+    lastFinalizedTake = take;
+
+    // Keep at most 25 unsaved session takes in RAM; saved takes stay intact
+    let unsavedCount = 0;
+    for (let i = capturedTakes.length - 1; i >= 0; i--) {
+      if (!capturedTakes[i].saved) {
+        unsavedCount += 1;
+        if (unsavedCount > 25) capturedTakes.splice(i, 1);
+      }
+    }
+    renderCapturedTakesUi();
+  }
+
+  function appendAgentPcmToCapture(pcm16) {
+    if (!state.captureAiOnly || !RecorderLib) return;
+    if (!currentTurnCapture) {
+      currentTurnCapture = {
+        chunks: [],
+        sampleRate: outputSampleRate,
+        text: "",
+        category: asmrDirector.primaryCategory || "breath",
+        voicePreset: state.voicePreset,
+        tonePreset: state.tonePreset,
+        finalizeTimer: null,
+      };
+    }
+    currentTurnCapture.chunks.push(pcm16);
+    if (currentTurnCapture.finalizeTimer) clearTimeout(currentTurnCapture.finalizeTimer);
+    currentTurnCapture.finalizeTimer = setTimeout(() => {
+      flushCurrentTurnCapture();
+    }, 950);
+  }
+
+  function attachTextToCapture(agentText) {
+    if (!state.captureAiOnly || !agentText) return;
+    if (currentTurnCapture) {
+      currentTurnCapture.text = currentTurnCapture.text ? `${currentTurnCapture.text} ${agentText}` : agentText;
+      return;
+    }
+    if (lastFinalizedTake && !lastFinalizedTake.text && Date.now() - lastFinalizedTake.createdAt < 3500) {
+      lastFinalizedTake.text = agentText;
+      renderCapturedTakesUi();
+    }
+  }
+
+  async function loadSavedTakesFromDb() {
+    if (!RecorderLib) return;
+    const rows = await RecorderLib.loadAllClipsFromDb();
+    rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    for (const r of rows) {
+      if (!r || !r.wavBuffer) continue;
+      const take = { ...r, selected: false, saved: true };
+      capturedTakes.push(take);
+      registerTakeInFixedLibrary(take);
+    }
+    renderCapturedTakesUi();
+  }
 
   function getTotalFixedClipCount() {
     return Object.values(fixedClipsByCategory).reduce((acc, list) => acc + list.length, 0);
@@ -1186,7 +1450,7 @@
     }
 
     if (!clip.buffer) {
-      const arrBuf = await clip.file.arrayBuffer();
+      const arrBuf = clip.wavBuffer ? clip.wavBuffer : await clip.file.arrayBuffer();
       clip.buffer = await ctx.decodeAudioData(arrBuf.slice(0));
     }
 
@@ -1466,6 +1730,9 @@
     }
     const pcm16 = base64ToInt16(base64Audio);
     if (pcm16.length === 0) return;
+
+    // Record ONLY ElevenLabs AI response audio (never user mic)
+    appendAgentPcmToCapture(pcm16);
 
     const wasIdle = activeSources.length === 0;
     const buffer = audioCtx.createBuffer(1, pcm16.length, outputSampleRate);
@@ -1794,11 +2061,13 @@
         } else if (type === "audio" && msg.audio_event && msg.audio_event.audio_base_64) {
           enqueueAgentPcm(msg.audio_event.audio_base_64);
         } else if (type === "interruption") {
+          flushCurrentTurnCapture();
           stopQueuedAgentAudio();
         } else if (type === "agent_response" && msg.agent_response_event) {
           awaitingTurnResponse = false;
           const agentText = msg.agent_response_event.agent_response;
           appendCaption("agent", agentText);
+          attachTextToCapture(agentText);
           recordAgentTurnUsage(agentText);
           recordExactTokenUsageIfProvided(msg);
           handleConversationContext("agent", agentText);
@@ -1809,6 +2078,7 @@
           }
           scheduleNextAutoStreamTurn();
         } else if (type === "user_transcript" && msg.user_transcription_event) {
+          flushCurrentTurnCapture();
           const txt = msg.user_transcription_event.user_transcript || "";
           if (!txt.startsWith("[演出指示]")) {
             appendCaption("user", txt);
@@ -1851,6 +2121,7 @@
   }
 
   function disconnectCall() {
+    flushCurrentTurnCapture();
     clearSleepTimer();
     clearAutoStreamTimer();
     stopAirBridge();
@@ -2339,12 +2610,99 @@
     });
   }
 
+  if (captureAiOnlyToggle) {
+    captureAiOnlyToggle.addEventListener("change", () => {
+      state.captureAiOnly = captureAiOnlyToggle.checked;
+      if (!state.captureAiOnly) flushCurrentTurnCapture();
+    });
+  }
+
+  if (saveSelectedTakesBtn) {
+    saveSelectedTakesBtn.addEventListener("click", async () => {
+      const picked = capturedTakes.filter((t) => t.selected);
+      if (picked.length === 0) {
+        showError("先に保存したい AI セリフにチェックを入れてください。");
+        return;
+      }
+      showError("");
+      for (const take of picked) {
+        take.saved = true;
+        registerTakeInFixedLibrary(take);
+        await RecorderLib.saveClipToDb({
+          id: take.id,
+          text: take.text,
+          category: take.category,
+          voicePreset: take.voicePreset,
+          tonePreset: take.tonePreset,
+          sampleRate: take.sampleRate,
+          durationMs: take.durationMs,
+          wavBuffer: take.wavBuffer,
+          createdAt: take.createdAt,
+        }).catch(() => {});
+      }
+      renderCapturedTakesUi();
+      appendCaption("agent", `[保存完了] ${picked.length}件をブラウザ内固定クリップへ登録しました（次回から 0 クレジット自動再利用）`);
+    });
+  }
+
+  if (downloadSelectedWavBtn) {
+    downloadSelectedWavBtn.addEventListener("click", () => {
+      const picked = capturedTakes.filter((t) => t.selected);
+      if (picked.length === 0) {
+        showError("先に書き出したい AI セリフにチェックを入れてください。");
+        return;
+      }
+      showError("");
+      picked.forEach((take, idx) => {
+        const fname = RecorderLib.buildYoruNeFilename({
+          voicePreset: take.voicePreset,
+          category: take.category,
+          index: idx + 1,
+          ext: "wav",
+        });
+        setTimeout(() => {
+          triggerBlobDownload(new Blob([take.wavBuffer], { type: "audio/wav" }), fname);
+        }, idx * 250);
+      });
+    });
+  }
+
+  if (exportYoruNeBundleBtn) {
+    exportYoruNeBundleBtn.addEventListener("click", () => {
+      const picked = capturedTakes.filter((t) => t.selected);
+      const source = picked.length > 0 ? picked : capturedTakes.filter((t) => t.saved);
+      if (source.length === 0) {
+        showError("書き出すセリフを選択（または固定保存）してください。");
+        return;
+      }
+      showError("");
+      const charSlug = exportCharSlugSelect ? exportCharSlugSelect.value : "shizuku";
+      const bundle = RecorderLib.buildYoruNePresetBundle(source, {
+        tenantSlug: "yorune",
+        characterSlug: charSlug,
+      });
+      triggerBlobDownload(
+        new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }),
+        `yorune_${charSlug}_clips_manifest.json`
+      );
+      if (bundle.supabase_sql) {
+        setTimeout(() => {
+          triggerBlobDownload(
+            new Blob([bundle.supabase_sql], { type: "text/plain; charset=utf-8" }),
+            `yorune_${charSlug}_asmr_clips.sql`
+          );
+        }, 280);
+      }
+    });
+  }
+
   loadTonePrefs();
   updateVoiceUi();
   updateToneUi();
   updateTalkButtonUi();
   updateFixedClipsSummaryUi();
   updateUsageUi();
+  loadSavedTakesFromDb();
 
   // --- Animation & Spatial Update Loop ---
   function describePosition(x, z) {
