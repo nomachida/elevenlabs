@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#05060a" />
   <link rel="manifest" href="./manifest.json" />
   <title>Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body>
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
@@ -65,6 +65,60 @@
         <option value="hochi_1">hochi_1</option>
       </select>
     </section>
+
+    <details class="tone-card" open>
+      <summary class="tone-summary">
+        <span class="mode-title">会話トーン・話し方カスタム（通話中リアルタイム変更OK）</span>
+        <span id="toneAppliedBadge" class="voice-badge">標準</span>
+      </summary>
+      <div class="tone-body">
+        <div class="tone-preset-grid" aria-label="会話トーンプリセット">
+          <button class="tone-pill active" data-tone="default" type="button">標準</button>
+          <button class="tone-pill" data-tone="whisper_sleep" type="button">超ささやき</button>
+          <button class="tone-pill" data-tone="downer_calm" type="button">ダウナー脱力</button>
+          <button class="tone-pill" data-tone="sweet_pamper" type="button">甘々よしよし</button>
+          <button class="tone-pill" data-tone="energetic_close" type="button">明るめ雑談</button>
+          <button class="tone-pill" data-tone="cool_adult" type="button">落ち着き大人</button>
+          <button class="tone-pill" data-tone="playful_tease" type="button">小悪魔耳元</button>
+          <button class="tone-pill" data-tone="storyteller" type="button">朗読・子守唄</button>
+        </div>
+
+        <div class="tone-sliders">
+          <div class="field">
+            <div class="field-row">
+              <label for="toneWhisperSlider">ささやき度・声量</label>
+              <span id="toneWhisperVal">やわらか会話声</span>
+            </div>
+            <input id="toneWhisperSlider" type="range" min="0" max="100" value="50" />
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="toneTempoSlider">テンポ・間合い</label>
+              <span id="toneTempoVal">自然</span>
+            </div>
+            <input id="toneTempoSlider" type="range" min="0" max="100" value="40" />
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="toneWarmthSlider">距離感・甘さ</label>
+              <span id="toneWarmthVal">穏やか寄り添い</span>
+            </div>
+            <input id="toneWarmthSlider" type="range" min="0" max="100" value="60" />
+          </div>
+        </div>
+
+        <div class="tone-custom-row">
+          <input
+            id="customToneInput"
+            type="text"
+            maxlength="160"
+            placeholder="自由演出メモ（例: 関西弁で / 先輩口調 / 語尾を伸ばし気味に）"
+            autocomplete="off"
+          />
+          <button id="applyToneBtn" class="mini-btn" type="button">即反映</button>
+        </div>
+      </div>
+    </details>
 
     <section class="pad-card" aria-label="バイノーラル定位パッド">
       <div class="pad-wrap">
@@ -313,6 +367,24 @@
         </div>
 
         <div class="field">
+          <label class="lock-remember">
+            <input id="ttsOverrideToggle" type="checkbox" />
+            <span>ElevenLabs TTS 速度・安定性を直接オーバーライド送信（要 Agent 許可）</span>
+          </label>
+          <div class="field-row" style="margin-top: 4px;">
+            <label for="ttsSpeedSlider">TTS 話速 (speed)</label>
+            <span id="ttsSpeedVal">0.94x</span>
+          </div>
+          <input id="ttsSpeedSlider" type="range" min="75" max="115" value="94" />
+          <div class="field-row" style="margin-top: 4px;">
+            <label for="ttsStabilitySlider">TTS 安定性 (低=抑揚豊か / 高=均一)</label>
+            <span id="ttsStabilityVal">0.42</span>
+          </div>
+          <input id="ttsStabilitySlider" type="range" min="20" max="85" value="42" />
+          <p class="hint">OFF のままでも上の「会話トーン・話し方カスタム」は <code>contextual_update</code> で安全に効きます。ON にして切断される場合は OFF に戻してください。</p>
+        </div>
+
+        <div class="field">
           <div class="field-row">
             <label for="binauralSlider">バイノーラル分離強度（ILD・頭部陰影・ITD）</label>
             <span id="binauralVal">90%</span>
@@ -347,7 +419,7 @@
     </details>
   </main>
 
-  <script src="./asmr_director.js?v=12"></script>
-  <script src="./app.js?v=12"></script>
+  <script src="./asmr_director.js?v=13"></script>
+  <script src="./app.js?v=13"></script>
 </body>
 </html>

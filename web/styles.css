@@ -754,3 +754,72 @@ details.settings[open] summary::after {
   font-size: 10px;
   color: var(--text-dim);
 }
+
+/* Conversation Tone & Style Customizer */
+details.tone-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 13px;
+}
+
+.tone-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.tone-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tone-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.tone-pill {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.tone-pill.active {
+  color: #f4f6fc;
+  background: rgba(139, 156, 246, 0.2);
+  border-color: rgba(139, 156, 246, 0.65);
+}
+
+.tone-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tone-custom-row {
+  display: flex;
+  gap: 7px;
+}
+
+.tone-custom-row input {
+  flex: 1;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
