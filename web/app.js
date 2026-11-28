@@ -265,6 +265,11 @@
     return "超親密・甘め";
   }
 
+  const BASE_NATURAL_CONVERSATION_RULES = [
+    "・相手が言った言葉をそのまま言い直すオウム返し（例：「〇〇だったんだね」「〇〇してほしいんだね」）はせず、自然なリアクションや次の展開から話し始める。",
+    "・毎回の返答末尾に、キャラクター口調を強調するためだけの定型的な締めの言葉や決まり文句を付けず、その場の会話の流れと自然な余韻を最優先する。",
+  ].join("\n");
+
   function buildConversationToneDirective() {
     const preset = TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default;
     const custom = (state.customToneNote || "").trim();
@@ -275,16 +280,21 @@
       state.toneWarmth !== 60 ||
       Boolean(custom);
 
-    if (!isCustomized) return "";
+    const parts = [
+      "[会話品質の基本ルール（常時適用・この指示自体には返答しない）]",
+      BASE_NATURAL_CONVERSATION_RULES,
+    ];
+
+    if (!isCustomized) {
+      return parts.join("\n");
+    }
 
     const axisTags = [];
     if (state.toneWhisper <= 35) axisTags.push("`[whispers]`", "`[exhales]`");
     else if (state.toneWhisper >= 75) axisTags.push("`[excited]`（ささやき禁止・張りのある声）");
     if (state.toneWarmth >= 80) axisTags.push("`[giggles]`", "`[softly]`");
 
-    const parts = [
-      "[会話スタイル・演技上書き指示] デフォルトの平坦な話し方を解除し、次の声質・抑揚・感情タグをハッキリ違いが分かるレベルで演技してください（この指示自体には返答せず、次の返答から即座に適用）。",
-    ];
+    parts.push("[会話スタイル・演技上書き指示] デフォルトの平坦な話し方を解除し、次の声質・抑揚・感情タグをハッキリ違いが分かるレベルで演技してください。");
     if (preset.directive) {
       parts.push(`・演技スタイル: ${preset.directive}`);
     }
@@ -310,14 +320,15 @@
       state.toneTempo !== 40 ||
       state.toneWarmth !== 60 ||
       Boolean(custom);
-    if (!isCustomized) return "";
 
-    const bits = [];
-    if (preset.directive) bits.push(preset.directive);
-    if (preset.audioTags) bits.push(`音声タグ(${preset.audioTags})を必ず文中に使用`);
-    bits.push(`${describeWhisperAxis(state.toneWhisper)}・${describeTempoAxis(state.toneTempo)}・${describeWarmthAxis(state.toneWarmth)}`);
-    if (custom) bits.push(custom);
-    return `[演技指示: ${bits.join(" / ")}]\n`;
+    const bits = ["オウム返し禁止・定型的な締め言葉なし・会話の流れ重視"];
+    if (isCustomized) {
+      if (preset.directive) bits.push(preset.directive);
+      if (preset.audioTags) bits.push(`音声タグ(${preset.audioTags})を必ず文中に使用`);
+      bits.push(`${describeWhisperAxis(state.toneWhisper)}・${describeTempoAxis(state.toneTempo)}・${describeWarmthAxis(state.toneWarmth)}`);
+      if (custom) bits.push(custom);
+    }
+    return `[会話指示: ${bits.join(" / ")}]\n`;
   }
 
   function saveTonePrefs() {
