@@ -63,6 +63,7 @@
         <option value="akari_v2">akari_v2</option>
         <option value="natori_v1">natori_v1</option>
         <option value="hochi_1">hochi_1</option>
+        <option value="rika_v1">rika_v1</option>
       </select>
     </section>
 
@@ -294,6 +295,20 @@
             autocomplete="off"
             spellcheck="false"
           />
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="rikaVoiceInput">rika_v1 の Voice ID</label>
+          </div>
+          <input
+            id="rikaVoiceInput"
+            type="text"
+            value=""
+            placeholder="ロック解除後に自動入力されます"
+            autocomplete="off"
+            spellcheck="false"
+          />
           <p class="hint">声の切り替えを使うには ElevenLabs Agent 設定の <code>Security → Overrides → Voice</code> を ON にして Publish してください。</p>
         </div>
 
@@ -419,7 +434,7 @@
     </details>
   </main>
 
-  <script src="./asmr_director.js?v=13"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./asmr_director.js?v=14"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>

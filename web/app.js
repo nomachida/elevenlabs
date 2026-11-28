@@ -64,6 +64,7 @@
   const akariVoiceInput = document.getElementById("akariVoiceInput");
   const natoriVoiceInput = document.getElementById("natoriVoiceInput");
   const hochiVoiceInput = document.getElementById("hochiVoiceInput");
+  const rikaVoiceInput = document.getElementById("rikaVoiceInput");
   const voiceActiveLabel = document.getElementById("voiceActiveLabel");
   const voiceSelect = document.getElementById("voiceSelect");
   const toneAppliedBadge = document.getElementById("toneAppliedBadge");
@@ -367,16 +368,17 @@
   // they are decrypted client-side via Web Crypto (PBKDF2-SHA256 + AES-256-GCM).
   const ENCRYPTED_CONFIG = {
     iterations: 250000,
-    salt: "Q7HnNha92d9VJOUjWwOoig==",
-    iv: "ov036ivdvlO29bwP",
-    data: "Xn5HMar2zNReXAtBTD6XZII/Hqsr5yrFSWBR17CABUidpGHkSRBlaavEpD/seCmfUQ/RyEpI1PsMGRyl+9CTxPfe5/x+bEB82DMW07CXu16UeUhaHukBAUx5mbqQFb3dZy7Y/2hBH3Fclv7zcaSt+4pOFGXNK30ub1An1qdkuj1Y+HZW0mASyrgikV9Vm/iiJGNjXjfy2WquHf3U0YD4isMHlYVzxcfP7S6ZjL3z648YcA6MgP2qwdBWBBohNiyGt5aDcAQlU6zz5gq3y23ey088BA==",
+    salt: "Mn0ZzaXPoj45pUQ2mwOaRA==",
+    iv: "1J/RyKqCY39BgmSR",
+    data: "FyvTdJxFftyjPUHPv+RfGoByKppwzjQo2qOpq/UTueM/zyJF+UaWj1/Jy4+d94aIAaj7p+04DV2sXy3QNSVLbSPQhYAUY/HMiZhcxb6Bofs7mN1HpXzs9zVK2jgduE1eonvOy6fTZcQxRXvtBxser0hUgqXiQ3XqS/lPuxE9+55E+gLUmmxtnmXGl5gbavS/KDFqqpCVo1VnX5JUxOsIv+xCtgA0AERWsPhUUd+rKC5ni6298HWLF2q5lwCYP1Arfbq5/86ywuceCnU7g7sJHodruzNAKudCfHQIaTQ8pawj8uqh+IcTO3iiCLdEE3qg8u7Ylw==",
   };
-  const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v2";
+  const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v3";
   const VOICE_INPUTS = {
     toru_v3: { el: toruVoiceInput, param: "toru_voice", storage: "binaural_toru_voice_id" },
     akari_v2: { el: akariVoiceInput, param: "akari_voice", storage: "binaural_akari_voice_id" },
     natori_v1: { el: natoriVoiceInput, param: "natori_voice", storage: "binaural_natori_voice_id" },
     hochi_1: { el: hochiVoiceInput, param: "hochi_voice", storage: "binaural_hochi_voice_id" },
+    rika_v1: { el: rikaVoiceInput, param: "rika_voice", storage: "binaural_rika_voice_id" },
   };
   const VALID_VOICE_PRESETS = ["default", ...Object.keys(VOICE_INPUTS)];
   const urlParams = new URLSearchParams(window.location.search);
