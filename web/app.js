@@ -176,12 +176,12 @@
 
   // Voice display & accent metadata
   const VOICE_META = {
-    default: { label: "Agent標準", accent: "#9b87f5" },
-    toru_v3: { label: "toru_v3", accent: "#7aa6f5" },
-    akari_v2: { label: "akari_v2", accent: "#f09bb4" },
-    natori_v1: { label: "natori_v1", accent: "#82c7b8" },
-    hochi_1: { label: "hochi_1", accent: "#e6b88a" },
-    rika_v1: { label: "rika_v1（しずく検証）", accent: "#b594f6" },
+    default: { label: "Agent標準", accent: "#b48cff" },
+    toru_v3: { label: "toru_v3", accent: "#8ea8ff" },
+    akari_v2: { label: "akari_v2", accent: "#f0a4d0" },
+    natori_v1: { label: "natori_v1", accent: "#8fd4c8" },
+    hochi_1: { label: "hochi_1", accent: "#eec29a" },
+    rika_v1: { label: "rika_v1（しずく検証）", accent: "#c096ff" },
   };
 
   // Spatial & app state
@@ -767,11 +767,12 @@
     const presetLabel = (TONE_PRESETS[state.tonePreset] || TONE_PRESETS.default).label;
     if (toneAppliedBadge) {
       if (justSentLive) {
-        toneAppliedBadge.textContent = `${presetLabel} · 通話中反映 ✓`;
+        toneAppliedBadge.textContent = `${presetLabel} · 反映 ✓`;
       } else {
         toneAppliedBadge.textContent = state.customToneNote ? `${presetLabel} + カスタム` : presetLabel;
       }
     }
+    syncAllRangeFills();
     updateUsageUi();
   }
 
@@ -969,21 +970,34 @@
     syncAvatarForCurrentVoice();
   }
 
+  function syncRangeFill(el) {
+    if (!el) return;
+    const min = parseFloat(el.min || "0");
+    const max = parseFloat(el.max || "100");
+    const val = parseFloat(el.value || "0");
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    el.style.setProperty("--val-pct", `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+  }
+
+  function syncAllRangeFills() {
+    document.querySelectorAll(".dream-range").forEach(syncRangeFill);
+  }
+
   function updateTalkButtonUi() {
     if (!talkBtn) return;
     if (!state.connected) {
-      talkBtn.textContent = "🎤";
       talkBtn.title = "AI通話接続中にマイク入力可能";
+      talkBtn.setAttribute("aria-label", "マイク待機");
       talkBtn.classList.remove("talking");
       return;
     }
     if (state.micActive) {
-      talkBtn.textContent = "🔴";
       talkBtn.title = "マイクON（タップでOFF・Bluetoothステレオ復帰）";
+      talkBtn.setAttribute("aria-label", "マイク入力中");
       talkBtn.classList.add("talking");
     } else {
-      talkBtn.textContent = "🎤";
       talkBtn.title = "マイクOFF（タップして話す）";
+      talkBtn.setAttribute("aria-label", "マイクOFF");
       talkBtn.classList.remove("talking");
     }
   }
@@ -1026,7 +1040,22 @@
 
     const bubble = document.createElement("div");
     bubble.className = `chat-bubble ${role === "agent" ? "agent" : "user"}`;
-    bubble.textContent = text;
+    if (role === "agent" && !opts.isSystem && /\[[a-z_ -]{2,20}\]/i.test(text)) {
+      const parts = String(text).split(/(\[[a-z_ -]{2,20}\])/gi);
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\[[a-z_ -]{2,20}\]$/i.test(part)) {
+          const chip = document.createElement("span");
+          chip.className = "tag-chip";
+          chip.textContent = part;
+          bubble.appendChild(chip);
+        } else {
+          bubble.appendChild(document.createTextNode(part));
+        }
+      }
+    } else {
+      bubble.textContent = text;
+    }
     row.appendChild(bubble);
 
     let starBtn = null;
@@ -2910,7 +2939,7 @@
 
   // --- ElevenLabs Agents WebSocket Call ---
   async function resolveWebSocketUrl(agentId) {
-    if (window.location.protocol.startsWith("http") && window.location.hostname) {
+    if (urlParams.get("signed_url_proxy") === "1" && window.location.protocol.startsWith("http")) {
       try {
         const res = await fetch(`./api/signed-url?agent_id=${encodeURIComponent(agentId)}`);
         if (res.ok) {
@@ -3199,7 +3228,7 @@
     testNodes = [];
     state.testRunning = false;
     if (testAudioBtn) {
-      testAudioBtn.textContent = "立体音響テスト（無料・0クレジット）";
+      testAudioBtn.textContent = "✦ 立体音響テスト（無料・0クレジット）";
       testAudioBtn.classList.remove("active");
     }
   }
@@ -3529,21 +3558,25 @@
   binauralSlider.addEventListener("input", () => {
     state.binauralDepth = parseInt(binauralSlider.value, 10) / 100;
     binauralVal.textContent = `${binauralSlider.value}%`;
+    syncRangeFill(binauralSlider);
     applySpatialToAudio();
   });
   proximitySlider.addEventListener("input", () => {
     state.proximityAmount = parseInt(proximitySlider.value, 10) / 100;
     proximityVal.textContent = `${proximitySlider.value}%`;
+    syncRangeFill(proximitySlider);
     applySpatialToAudio();
   });
   reverbSlider.addEventListener("input", () => {
     state.reverbAmount = parseInt(reverbSlider.value, 10) / 100;
     reverbVal.textContent = `${reverbSlider.value}%`;
+    syncRangeFill(reverbSlider);
     applySpatialToAudio();
   });
   volumeSlider.addEventListener("input", () => {
     state.masterVolume = parseInt(volumeSlider.value, 10) / 100;
     volumeVal.textContent = `${volumeSlider.value}%`;
+    syncRangeFill(volumeSlider);
     applySpatialToAudio();
   });
 

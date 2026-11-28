@@ -5,25 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#05060c" />
+  <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
-  <title>YoruNe Lab — Binaural Sleep Agent</title>
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body class="view-profile">
+  <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
+  <div class="dream-sky" aria-hidden="true">
+    <div class="dream-nebula dream-nebula-1"></div>
+    <div class="dream-nebula dream-nebula-2"></div>
+    <div class="dream-nebula dream-nebula-3"></div>
+    <span class="dream-star ds-1">✦</span>
+    <span class="dream-star ds-2">✦</span>
+    <span class="dream-star ds-3">✧</span>
+    <span class="dream-star ds-4">✦</span>
+    <span class="dream-star ds-5">✧</span>
+    <span class="dream-star ds-6">✦</span>
+  </div>
+
   <!-- AES-256-GCM Passcode Lock Overlay -->
   <div id="lockOverlay" class="lock-overlay" role="dialog" aria-modal="true" aria-label="パスコードロック">
-    <form id="lockForm" class="lock-card">
-      <div class="lock-icon">☾</div>
-      <h2 class="lock-title">YoruNe Lab</h2>
-      <p class="lock-desc">パスコードを入力してロックを解除してください</p>
+    <form id="lockForm" class="lock-card glass-panel">
+      <div class="lock-crest">
+        <span class="lock-sparkle s-l" aria-hidden="true">✦</span>
+        <div class="lock-icon">☾</div>
+        <span class="lock-sparkle s-r" aria-hidden="true">✧</span>
+      </div>
+      <h2 class="lock-title">YoruNe</h2>
+      <p class="lock-desc">パスコードを入力して夜の空間へ入ってください</p>
       <input
         id="passcodeInput"
         class="lock-input"
         type="password"
         inputmode="numeric"
         autocomplete="current-password"
-        placeholder="パスコード"
+        placeholder="••••••"
         required
       />
       <label class="lock-remember">
@@ -31,7 +48,7 @@
         <span>この端末でロック解除を記憶する</span>
       </label>
       <div id="lockError" class="lock-error"></div>
-      <button id="unlockBtn" class="primary-btn full-width" type="submit">ロック解除</button>
+      <button id="unlockBtn" class="crystal-btn full-width" type="submit">ロック解除</button>
     </form>
   </div>
 
@@ -43,66 +60,83 @@
   <div id="errorBanner" class="error-banner" role="alert"></div>
 
   <!-- =======================================================================
-       SCREEN 1: YoruNe-Style Pre-Call Hub (Clean + Voice/Routine/Clip Access)
+       SCREEN 1: Dreamcore Pre-Call Hub
        ======================================================================= -->
   <section id="profileView" class="screen-view profile-shell" aria-label="ホーム">
     <header class="nav-bar">
-      <button id="lockBtn" class="nav-link" type="button">ロック</button>
-      <span class="nav-brand">YoruNe Lab</span>
-      <button id="openTestTopBtn" class="nav-link" type="button">テスト/設定</button>
+      <button id="lockBtn" class="nav-chip" type="button">ロック</button>
+      <div class="nav-brand">
+        <span class="brand-star" aria-hidden="true">✦</span>
+        <span>YoruNe</span>
+        <span class="brand-star" aria-hidden="true">✦</span>
+      </div>
+      <button id="openTestTopBtn" class="nav-chip" type="button">ラボ</button>
     </header>
 
-    <!-- Circular Breathing Avatar (Tap to swap local IndexedDB image) -->
+    <!-- Celestial Breathing Avatar (Tap to swap local IndexedDB image) -->
     <div class="profile-hero">
-      <button id="profileAvatarTap" class="profile-avatar-ring" type="button" title="タップして端末内の画像へ変更">
-        <div id="profilePortraitDefault" class="avatar-default">
-          <span class="avatar-glyph">☾</span>
-        </div>
-        <img id="profilePortraitImg" class="avatar-img hidden" alt="パートナー画像" />
-        <span class="avatar-cam-badge" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </span>
-      </button>
+      <div class="hero-halo-stage">
+        <span class="orbit-spark os-1" aria-hidden="true">✦</span>
+        <span class="orbit-spark os-2" aria-hidden="true">✧</span>
+        <span class="orbit-spark os-3" aria-hidden="true">✦</span>
+        <button id="profileAvatarTap" class="profile-avatar-ring" type="button" title="タップして端末内の画像へ変更">
+          <div id="profilePortraitDefault" class="avatar-default">
+            <span class="avatar-glyph">☾</span>
+          </div>
+          <img id="profilePortraitImg" class="avatar-img hidden" alt="パートナー画像" />
+          <span class="avatar-cam-badge" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </span>
+        </button>
+      </div>
       <h1 id="profileVoiceTitle" class="profile-name">Agent標準</h1>
       <p id="profileStatusSub" class="profile-status">イヤホン推奨 · 3D耳元バイノーラル待機中</p>
     </div>
 
-    <!-- 4-Action Horizontal Strip (Call primary, Routine, Ear Menu, Test Lab) -->
+    <!-- 4-Action Smoked-Glass & Luminous Crystal Dock -->
     <div class="profile-action-strip" aria-label="メインアクション">
       <button id="callBtn" class="action-tile primary-tile" type="button">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-        </svg>
+        <span class="tile-icon">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </span>
         <span>通話</span>
       </button>
 
       <button id="openRoutineSheetBtn" class="action-tile" type="button">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-          <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
-        </svg>
+        <span class="tile-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+            <circle cx="4" cy="6" r="1.1"/><circle cx="4" cy="12" r="1.1"/><circle cx="4" cy="18" r="1.1"/>
+          </svg>
+        </span>
         <span>ルーティン</span>
       </button>
 
       <button id="profileAsmrBtn" class="action-tile" type="button">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3.5"/>
-          <path d="M12 3v2.5M12 18.5V21M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M3 12h2.5M18.5 12H21"/>
-        </svg>
+        <span class="tile-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.5"/>
+            <path d="M12 3v2.5M12 18.5V21M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M3 12h2.5M18.5 12H21"/>
+          </svg>
+        </span>
         <span>耳元</span>
       </button>
 
       <button id="openTestSheetBtn" class="action-tile" type="button">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>
-        </svg>
+        <span class="tile-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>
+          </svg>
+        </span>
         <span>テスト</span>
       </button>
     </div>
 
-    <!-- Grouped OLED Hub Card -->
-    <div class="grouped-card">
-      <!-- Voice Dropdown -->
+    <!-- Smoked Obsidian Glass Grouped Card -->
+    <div class="grouped-card glass-panel">
+      <!-- Voice Selector -->
       <div class="group-row">
         <div class="group-row-head">
           <label class="group-label" for="voiceSelect">声の切り替え</label>
@@ -118,14 +152,14 @@
         </select>
       </div>
 
-      <!-- 1-Tap Selected Routine Start -->
-      <button id="profileRoutineStartRow" class="group-row clickable" type="button">
+      <!-- 1-Tap Selected Routine Start (Featured Dreamcore Glow Row) -->
+      <button id="profileRoutineStartRow" class="group-row clickable routine-hero-row" type="button">
         <div class="group-row-main">
-          <span class="group-label">今夜のルーティン（1タップ開始）</span>
+          <span class="group-label">✦ 今夜のルーティン（1タップ開始）</span>
           <strong id="profileRoutineName" class="group-value">仕事おつかれ・0円寝落ちコース</strong>
           <span id="profileRoutineMeta" class="group-sub">30分 · 保存クリップ優先</span>
         </div>
-        <span class="row-cta">▶ 開始</span>
+        <span class="row-cta-pill">▶ 開始</span>
       </button>
 
       <!-- 1-Tap Local Fixed Clips / Saved Takes Summary -->
@@ -139,7 +173,7 @@
         </button>
       </div>
 
-      <!-- Last Usage & Free Spatial Test Row -->
+      <!-- Last Usage & Tone Row -->
       <button id="profileUsageRow" class="group-row clickable" type="button">
         <div class="group-row-main">
           <span class="group-label">トークン計測 · トーン設定</span>
@@ -150,7 +184,7 @@
     </div>
 
     <div class="profile-footer-actions">
-      <button id="testAudioBtn" class="ghost-btn full-width" type="button">立体音響テスト（無料・0クレジット）</button>
+      <button id="testAudioBtn" class="ghost-glass-btn full-width" type="button">✦ 立体音響テスト（無料・0クレジット）</button>
     </div>
 
     <input id="avatarFileInput" type="file" accept="image/*" class="sr-only" />
@@ -158,7 +192,7 @@
   </section>
 
   <!-- =======================================================================
-       SCREEN 2 & 3: Full-Bleed OLED Call Screen (YoruNe Phase 1-3 + Live Chat)
+       SCREEN 2 & 3: Full-Bleed Dreamcore OLED Call Screen
        ======================================================================= -->
   <section id="callView" class="screen-view call-shell hidden" aria-label="おやすみ通話画面">
     <header class="call-topbar">
@@ -177,7 +211,7 @@
       </div>
     </header>
 
-    <!-- Center Full-Bleed Spatial Stage (Compacts smoothly when in-call chat is open) -->
+    <!-- Center Full-Bleed Spatial Stage -->
     <div id="callCenterStage" class="call-center-stage">
       <div class="stage-canvas-box" id="stageWrap">
         <div class="call-avatar-halo" id="callAvatarHalo">
@@ -201,26 +235,34 @@
       </div>
     </div>
 
-    <!-- Always-Open Translucent In-Call Chat Panel (with 1-tap ★ Save & Mic toggle) -->
-    <section id="inCallChatPanel" class="incall-chat-panel hidden" aria-label="通話中チャット">
+    <!-- Always-Open Translucent Dreamcore In-Call Chat Panel -->
+    <section id="inCallChatPanel" class="incall-chat-panel glass-panel hidden" aria-label="通話中チャット">
       <div class="incall-chat-head">
-        <span>通話チャット（AI吹き出しの ★ で即0cr保存）</span>
+        <span>✦ 通話チャット（AI吹き出しの ☆ で即 0cr 保存）</span>
         <button id="closeInCallChatBtn" class="mini-x-btn" type="button" aria-label="チャットを閉じる">✕</button>
       </div>
       <div id="captionBox" class="incall-chat-log" aria-live="polite">
         <div class="chat-hint">通話中・ルーティン中も開いたまま会話できます。</div>
       </div>
       <form id="textChatForm" class="incall-chat-form">
-        <button id="talkBtn" class="mic-pill-btn" type="button" title="マイク入力（Bluetoothステレオ維持）">🎤</button>
+        <button id="talkBtn" class="mic-pill-btn" type="button" title="マイク入力（Bluetoothステレオ維持）" aria-label="マイク入力">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
         <input id="textChatInput" type="text" placeholder="ひとこと送る…" autocomplete="off" />
         <button id="textChatSend" class="send-pill-btn" type="submit">送信</button>
       </form>
     </section>
 
-    <!-- Bottom Zone: 1-Line Frosted Status Pill + Single-Row 4 Circular Controls -->
+    <!-- Bottom Zone: Dreamcore Status Pill + Single-Row 4 Smoked-Glass Circular Controls -->
     <div class="call-bottom-zone">
       <div class="status-pill-row">
         <button id="callStatusPill" class="frosted-status-pill" type="button">
+          <span class="pill-spark" aria-hidden="true">✦</span>
           <span id="posLabel">左耳のすぐそば</span>
           <span class="pill-sep">·</span>
           <span id="contextMoodBadge">寝息・吐息</span>
@@ -228,11 +270,11 @@
         <button id="routineNextStepBtn" class="skip-step-pill hidden" type="button">次へ ›</button>
       </div>
 
-      <!-- Active Call: Single Row of 4 Circular Buttons -->
+      <!-- Active Call: Single Row of 4 Circular Smoked-Glass Controls -->
       <div id="activeCallDock" class="tg-dock-row">
         <button id="cyclePosBtn" class="tg-action" type="button">
           <span class="tg-circle">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
               <circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
             </svg>
           </span>
@@ -241,7 +283,7 @@
 
         <button id="openAsmrSheetBtn" class="tg-action" type="button">
           <span class="tg-circle">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
               <circle cx="12" cy="12" r="3.5"/>
               <path d="M12 3v2.5M12 18.5V21M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M3 12h2.5M18.5 12H21"/>
             </svg>
@@ -251,7 +293,7 @@
 
         <button id="toggleChatBtn" class="tg-action" type="button">
           <span class="tg-circle">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
           </span>
@@ -260,7 +302,7 @@
 
         <button id="endCallBtn" class="tg-action" type="button">
           <span class="tg-circle tg-end-circle">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
           </span>
@@ -270,23 +312,23 @@
 
       <!-- Call Ended Actions -->
       <div id="endedCallDock" class="ended-actions hidden">
-        <button id="recallBtn" class="primary-btn" type="button">もう一度かける</button>
-        <button id="endedBackBtn" class="ghost-btn" type="button">ホームへ戻る</button>
+        <button id="recallBtn" class="crystal-btn" type="button">もう一度かける</button>
+        <button id="endedBackBtn" class="ghost-glass-btn" type="button">ホームへ戻る</button>
       </div>
     </div>
 
-    <div id="sleepDimHint" class="sleep-dim-hint" aria-hidden="true">画面をタップして復帰（誤終了防止）</div>
+    <div id="sleepDimHint" class="sleep-dim-hint" aria-hidden="true">✦ 画面をタップして復帰（誤終了防止）</div>
   </section>
 
   <!-- =======================================================================
-       SHEET 1: Hybrid Bedtime Routines (Built-in + Saved Clips Custom Builder)
+       SHEET 1: Hybrid Bedtime Routines
        ======================================================================= -->
   <div id="routineSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="おやすみルーティン">
-    <div class="sheet-card">
+    <div class="sheet-card glass-panel">
       <div class="sheet-drag-zone">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-          <h2>おやすみルーティン</h2>
+          <h2><span class="sheet-star" aria-hidden="true">✦</span> おやすみルーティン</h2>
           <button class="sheet-close-btn" data-close-sheet="routineSheet" type="button" aria-label="閉じる">✕</button>
         </div>
       </div>
@@ -302,8 +344,8 @@
           </div>
           <div id="routineBuilderSteps" class="builder-steps"></div>
           <div class="sheet-btn-row">
-            <button id="addRoutineStepBtn" class="ghost-btn" type="button">+ ステップ追加</button>
-            <button id="saveRoutineBtn" class="primary-btn" type="button">ルーティンを保存</button>
+            <button id="addRoutineStepBtn" class="ghost-glass-btn" type="button">+ ステップ追加</button>
+            <button id="saveRoutineBtn" class="crystal-btn" type="button">ルーティンを保存</button>
           </div>
         </div>
       </div>
@@ -314,11 +356,11 @@
        SHEET 2: Ear-Close Menu & Spatial Movement
        ======================================================================= -->
   <div id="asmrSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="耳元メニュー">
-    <div class="sheet-card">
+    <div class="sheet-card glass-panel">
       <div class="sheet-drag-zone">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-          <h2>耳元リクエスト ＆ 動き方</h2>
+          <h2><span class="sheet-star" aria-hidden="true">✦</span> 耳元リクエスト ＆ 動き方</h2>
           <button class="sheet-close-btn" data-close-sheet="asmrSheet" type="button" aria-label="閉じる">✕</button>
         </div>
       </div>
@@ -348,11 +390,11 @@
           </div>
           <label class="toggle-row">
             <span>無音時の自動リラックス再生</span>
-            <input id="autoStreamToggle" type="checkbox" checked />
+            <input id="autoStreamToggle" class="dream-switch" type="checkbox" checked />
           </label>
           <label class="toggle-row">
             <span>会話の流れに合わせて ASMR・位置を連動</span>
-            <input id="contextLinkToggle" type="checkbox" checked />
+            <input id="contextLinkToggle" class="dream-switch" type="checkbox" checked />
           </label>
         </div>
       </div>
@@ -360,14 +402,14 @@
   </div>
 
   <!-- =======================================================================
-       SHEET 3: Prototype Test, Capture, Tone, Token Monitor & Detailed Settings
+       SHEET 3: Prototype Test, Capture, Tone, Token Monitor & Details
        ======================================================================= -->
   <div id="testSheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-label="テスト・採取・詳細設定">
-    <div class="sheet-card">
+    <div class="sheet-card glass-panel">
       <div class="sheet-drag-zone">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-          <h2>テスト ＆ 採取ラボ</h2>
+          <h2><span class="sheet-star" aria-hidden="true">✦</span> テスト ＆ 採取ラボ</h2>
           <button class="sheet-close-btn" data-close-sheet="testSheet" type="button" aria-label="閉じる">✕</button>
         </div>
       </div>
@@ -421,23 +463,23 @@
           </div>
           <div class="field">
             <div class="field-row"><label for="toneWhisperSlider">ささやき度・声量</label><span id="toneWhisperVal">やわらか会話声</span></div>
-            <input id="toneWhisperSlider" type="range" min="0" max="100" value="50" />
+            <input id="toneWhisperSlider" class="dream-range" type="range" min="0" max="100" value="50" />
           </div>
           <div class="field">
             <div class="field-row"><label for="toneTempoSlider">テンポ・間合い</label><span id="toneTempoVal">自然</span></div>
-            <input id="toneTempoSlider" type="range" min="0" max="100" value="40" />
+            <input id="toneTempoSlider" class="dream-range" type="range" min="0" max="100" value="40" />
           </div>
           <div class="field">
             <div class="field-row"><label for="toneWarmthSlider">距離感・甘さ</label><span id="toneWarmthVal">穏やか寄り添い</span></div>
-            <input id="toneWarmthSlider" type="range" min="0" max="100" value="60" />
+            <input id="toneWarmthSlider" class="dream-range" type="range" min="0" max="100" value="60" />
           </div>
           <div class="tone-custom-row">
-            <input id="customToneInput" type="text" maxlength="160" placeholder="自由演出メモ（例: 関西弁 / ハイテンション）" autocomplete="off" />
+            <input id="customToneInput" type="text" maxlength="160" placeholder="演出メモ（例: 関西弁・甘め）" autocomplete="off" />
             <button id="applyToneBtn" class="mini-btn" type="button">即反映</button>
           </div>
           <label class="toggle-row">
             <span>強反映（Audio Tags と自然な会話ルールを送信ごと適用）</span>
-            <input id="toneForcePerMsgToggle" type="checkbox" checked />
+            <input id="toneForcePerMsgToggle" class="dream-switch" type="checkbox" checked />
           </label>
         </div>
 
@@ -450,7 +492,7 @@
           <div class="capture-top-row">
             <label class="toggle-row" style="flex:1;">
               <span>AI返答音声のみ自動記録（マイク非録音）</span>
-              <input id="captureAiOnlyToggle" type="checkbox" checked />
+              <input id="captureAiOnlyToggle" class="dream-switch" type="checkbox" checked />
             </label>
             <select id="exportCharSlugSelect" class="mini-select" aria-label="書出先キャラ">
               <option value="shizuku">YoruNe: しずく</option>
@@ -486,11 +528,11 @@
           <div id="fixedClipsSummary" class="hint">未読込</div>
           <label class="toggle-row">
             <span>固定クリップがあるカテゴリは AI 課金せず再生</span>
-            <input id="preferFixedClipsToggle" type="checkbox" checked />
+            <input id="preferFixedClipsToggle" class="dream-switch" type="checkbox" checked />
           </label>
           <div class="sheet-btn-row">
-            <button id="fixedLoopBtn" class="secondary-btn" type="button">固定音声のみで再生 (0cr)</button>
-            <button id="clearClipsBtn" class="ghost-btn" type="button">読込解除</button>
+            <button id="fixedLoopBtn" class="secondary-glass-btn" type="button">固定音声のみで再生 (0cr)</button>
+            <button id="clearClipsBtn" class="ghost-glass-btn" type="button">読込解除</button>
           </div>
         </div>
 
@@ -500,11 +542,11 @@
           <div class="sub-details-body">
             <label class="toggle-row">
               <span>Bluetooth ステレオ維持（マイク自動OFF）</span>
-              <input id="stereoSafeToggle" type="checkbox" checked />
+              <input id="stereoSafeToggle" class="dream-switch" type="checkbox" checked />
             </label>
             <label class="toggle-row">
               <span>セリフ間の極小空気感ベッド（ブツ切り防止）</span>
-              <input id="airBridgeToggle" type="checkbox" checked />
+              <input id="airBridgeToggle" class="dream-switch" type="checkbox" checked />
             </label>
 
             <div class="field">
@@ -536,36 +578,36 @@
 
             <div class="field">
               <div class="field-row"><label for="binauralSlider">バイノーラル分離強度</label><span id="binauralVal">90%</span></div>
-              <input id="binauralSlider" type="range" min="20" max="100" value="90" />
+              <input id="binauralSlider" class="dream-range" type="range" min="20" max="100" value="90" />
             </div>
             <div class="field">
               <div class="field-row"><label for="proximitySlider">耳元の近接感</label><span id="proximityVal">80%</span></div>
-              <input id="proximitySlider" type="range" min="0" max="100" value="80" />
+              <input id="proximitySlider" class="dream-range" type="range" min="0" max="100" value="80" />
             </div>
             <div class="field">
               <div class="field-row"><label for="reverbSlider">部屋のやわらかい響き</label><span id="reverbVal">12%</span></div>
-              <input id="reverbSlider" type="range" min="0" max="50" value="12" />
+              <input id="reverbSlider" class="dream-range" type="range" min="0" max="50" value="12" />
             </div>
             <div class="field">
               <div class="field-row"><label for="volumeSlider">全体出力音量</label><span id="volumeVal">90%</span></div>
-              <input id="volumeSlider" type="range" min="10" max="140" value="90" />
+              <input id="volumeSlider" class="dream-range" type="range" min="10" max="140" value="90" />
             </div>
 
             <label class="toggle-row">
               <span>TTS 速度・安定性を直接上書き（要Agent許可）</span>
-              <input id="ttsOverrideToggle" type="checkbox" />
+              <input id="ttsOverrideToggle" class="dream-switch" type="checkbox" />
             </label>
             <label class="toggle-row">
               <span>固定プロンプト上書き（要Prompt Override許可）</span>
-              <input id="promptOverrideToggle" type="checkbox" />
+              <input id="promptOverrideToggle" class="dream-switch" type="checkbox" />
             </label>
             <div class="field">
               <div class="field-row"><label for="ttsSpeedSlider">TTS 話速</label><span id="ttsSpeedVal">0.94x</span></div>
-              <input id="ttsSpeedSlider" type="range" min="75" max="115" value="94" />
+              <input id="ttsSpeedSlider" class="dream-range" type="range" min="75" max="115" value="94" />
             </div>
             <div class="field">
               <div class="field-row"><label for="ttsStabilitySlider">TTS 安定性</label><span id="ttsStabilityVal">0.42</span></div>
-              <input id="ttsStabilitySlider" type="range" min="20" max="85" value="42" />
+              <input id="ttsStabilitySlider" class="dream-range" type="range" min="20" max="85" value="42" />
             </div>
 
             <div class="field"><label for="agentIdInput">ElevenLabs Agent ID</label><input id="agentIdInput" type="text" autocomplete="off" spellcheck="false" /></div>
@@ -576,8 +618,8 @@
             <div class="field"><label for="rikaVoiceInput">rika_v1 Voice ID</label><input id="rikaVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
 
             <div class="sheet-btn-row">
-              <button id="sheetUploadAvatarBtn" class="secondary-btn" type="button">アバター画像を変更</button>
-              <button id="sheetResetAvatarBtn" class="ghost-btn" type="button">初期画像に戻す</button>
+              <button id="sheetUploadAvatarBtn" class="secondary-glass-btn" type="button">アバター画像を変更</button>
+              <button id="sheetResetAvatarBtn" class="ghost-glass-btn" type="button">初期画像に戻す</button>
             </div>
           </div>
         </details>
@@ -585,11 +627,11 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=18"></script>
-  <script src="./spatial_visual.js?v=18"></script>
-  <script src="./asmr_director.js?v=18"></script>
-  <script src="./clip_recorder.js?v=18"></script>
-  <script src="./routines.js?v=18"></script>
-  <script src="./app.js?v=18"></script>
+  <script src="./avatar_store.js?v=21"></script>
+  <script src="./spatial_visual.js?v=21"></script>
+  <script src="./asmr_director.js?v=21"></script>
+  <script src="./clip_recorder.js?v=21"></script>
+  <script src="./routines.js?v=21"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

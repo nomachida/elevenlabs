@@ -1,14 +1,13 @@
 /**
- * Immersive 60fps Audiovisual Spatial Renderer (YoruNe)
+ * Dreamcore Celestial 60fps Audiovisual Spatial Renderer (YoruNe)
  *
  * Pure Canvas2D + GPU-composited edge/rim lighting tailored for iOS Safari & Android Chrome:
  * - Zero clinical radar rings or static L/R text labels (interactive guide fades in ONLY while dragging)
- * - Pre-rendered offscreen radial glow sprites (zero per-frame ctx.shadowBlur stalls)
- * - DPR capped at <= 2.0 with dynamic CSS-pixel sizing
- * - 3-layer breathing/voice-reactive aura + distance-coupled focus & behind-head cues
- * - Fixed ring-buffer finger drag light trail & pooled concentric whisper ripples (zero GC churn)
- * - GPU-only left/right viewport edge-glow (opacity + scale3d only, zero style.background thrash)
- * - Directional portrait rim-light binding voice azimuth to the circular avatar
+ * - Pre-rendered offscreen radial glow sprites (lavender-nebula, warm dream-rose core, cool behind-head mist)
+ * - Pooled floating dreamcore starlight motes & 4-point star sparkles (zero GC churn)
+ * - 3-layer breathing/voice-reactive aura + 4-point crystalline specular glint on the sound orb
+ * - Fixed ring-buffer finger drag light trail & pooled concentric whisper ripples
+ * - GPU-only left/right viewport edge-glow + directional portrait rim-light
  * - Sleep-dim ~24fps cadence throttling & prefers-reduced-motion support
  */
 
@@ -22,17 +21,18 @@
   "use strict";
 
   const SPRITE_SIZE = 192;
-  const TRAIL_CAPACITY = 20;
+  const TRAIL_CAPACITY = 22;
   const RIPPLE_CAPACITY = 7;
+  const MOTE_CAPACITY = 16;
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
 
   function hexToRgb(hex) {
-    const clean = String(hex || "#9b87f5").replace("#", "");
+    const clean = String(hex || "#b48cff").replace("#", "");
     const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
-    if (Number.isNaN(num)) return { r: 155, g: 135, b: 245 };
+    if (Number.isNaN(num)) return { r: 180, g: 140, b: 255 };
     return {
       r: (num >> 16) & 255,
       g: (num >> 8) & 255,
@@ -51,13 +51,6 @@
     return `${ear}の${closeness}`;
   }
 
-  /**
-   * Maps normalized (x, z) stage coordinates into perceptual audiovisual metrics:
-   * - closeness (0..1): 1 = ear-close focus, 0 = spacious bedside halo
-   * - behind (0..1): 1 = tucked behind head (z > 0), softens core & boosts portrait rim light
-   * - pan (-1..1): left (-1) to right (+1) ear lateralization
-   * - angleDeg: clockwise degrees from top for directional avatar rim-light
-   */
   function computeDepthMetrics(x, z) {
     const dist = Math.max(0.18, Math.hypot(x, z));
     const closeness = clamp((0.95 - dist) / 0.77, 0, 1);
@@ -79,35 +72,66 @@
     const grad = octx.createRadialGradient(half, half, 0, half, half, half);
 
     if (variant === "nebula") {
-      // Wide, ultra-soft atmospheric nebula layer
-      grad.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.52)`);
-      grad.addColorStop(0.32, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.24)`);
-      grad.addColorStop(0.68, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.06)`);
+      // Wide dreamcore twilight nebula with a whisper of rose-amethyst
+      const nr = clamp(Math.round(rgb.r * 0.92 + 24), 0, 255);
+      const ng = clamp(Math.round(rgb.g * 0.76 + 18), 0, 255);
+      const nb = clamp(Math.round(rgb.b * 0.96 + 14), 0, 255);
+      grad.addColorStop(0, `rgba(${nr}, ${ng}, ${nb}, 0.56)`);
+      grad.addColorStop(0.32, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`);
+      grad.addColorStop(0.68, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.065)`);
       grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
     } else if (variant === "cool") {
-      // Soft slightly-cooler bloom used when voice moves behind the listener
-      const cr = clamp(Math.round(rgb.r * 0.78 + 26), 0, 255);
-      const cg = clamp(Math.round(rgb.g * 0.84 + 30), 0, 255);
-      const cb = clamp(Math.round(rgb.b * 0.96 + 24), 0, 255);
-      grad.addColorStop(0, `rgba(226, 232, 252, 0.58)`);
-      grad.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, 0.42)`);
-      grad.addColorStop(0.66, `rgba(${cr}, ${cg}, ${cb}, 0.11)`);
+      // Moonlit indigo-pearl bloom when voice moves behind head
+      const cr = clamp(Math.round(rgb.r * 0.72 + 42), 0, 255);
+      const cg = clamp(Math.round(rgb.g * 0.82 + 44), 0, 255);
+      const cb = clamp(Math.round(rgb.b * 0.98 + 22), 0, 255);
+      grad.addColorStop(0, "rgba(238, 240, 255, 0.64)");
+      grad.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, 0.44)`);
+      grad.addColorStop(0.66, `rgba(${cr}, ${cg}, ${cb}, 0.12)`);
       grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+    } else if (variant === "rose") {
+      // Soft dream-rose pearl mist blended when voice is intimate/ear-close
+      grad.addColorStop(0, "rgba(255, 246, 252, 0.94)");
+      grad.addColorStop(0.2, "rgba(244, 186, 224, 0.68)");
+      grad.addColorStop(0.5, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.28)`);
+      grad.addColorStop(0.82, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.05)`);
+      grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
     } else {
-      // Warm focused inner pearl-to-accent bloom
-      const wr = clamp(Math.round(rgb.r * 0.72 + 72), 0, 255);
+      // Luminous crystal pearl-to-amethyst bloom
+      const wr = clamp(Math.round(rgb.r * 0.76 + 68), 0, 255);
       const wg = clamp(Math.round(rgb.g * 0.72 + 64), 0, 255);
-      const wb = clamp(Math.round(rgb.b * 0.78 + 56), 0, 255);
-      grad.addColorStop(0, "rgba(255, 251, 248, 0.94)");
-      grad.addColorStop(0.18, `rgba(${wr}, ${wg}, ${wb}, 0.76)`);
-      grad.addColorStop(0.46, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.32)`);
-      grad.addColorStop(0.8, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.05)`);
+      const wb = clamp(Math.round(rgb.b * 0.82 + 54), 0, 255);
+      grad.addColorStop(0, "rgba(255, 252, 255, 0.96)");
+      grad.addColorStop(0.18, `rgba(${wr}, ${wg}, ${wb}, 0.78)`);
+      grad.addColorStop(0.46, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.34)`);
+      grad.addColorStop(0.8, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.055)`);
       grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
     }
 
     octx.fillStyle = grad;
     octx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
     return off;
+  }
+
+  function drawFourPointStar(ctx, x, y, r, alpha, colorRgb) {
+    if (alpha <= 0.01 || r <= 0.5) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = `rgba(${colorRgb.r}, ${colorRgb.g}, ${colorRgb.b}, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    const inner = r * 0.24;
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(0, -inner, inner, -inner);
+    ctx.quadraticCurveTo(inner, 0, r, 0);
+    ctx.quadraticCurveTo(inner, 0, inner, inner);
+    ctx.quadraticCurveTo(0, inner, 0, r);
+    ctx.quadraticCurveTo(0, inner, -inner, inner);
+    ctx.quadraticCurveTo(-inner, 0, -r, 0);
+    ctx.quadraticCurveTo(-inner, 0, -inner, -inner);
+    ctx.quadraticCurveTo(0, -inner, 0, -r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   class SpatialAuraRenderer {
@@ -123,9 +147,10 @@
       this.dpr = 1;
 
       this.cachedAccentHex = null;
-      this.cachedRgb = hexToRgb("#9b87f5");
+      this.cachedRgb = hexToRgb("#b48cff");
       this.nebulaSprite = null;
       this.coreSprite = null;
+      this.roseSprite = null;
       this.coolSprite = null;
 
       // Pre-allocated ring buffer for drag/orbit light trail (zero GC)
@@ -140,10 +165,26 @@
       // Pre-allocated whisper ripple pool (zero GC)
       this.ripples = new Array(RIPPLE_CAPACITY);
       for (let i = 0; i < RIPPLE_CAPACITY; i++) {
-        this.ripples[i] = { active: false, x: 0, y: 0, born: 0, life: 2.6, maxRadius: 80, lineW: 1.5 };
+        this.ripples[i] = { active: false, x: 0, y: 0, born: 0, life: 2.6, maxRadius: 80, lineW: 1.4 };
       }
       this.rippleCursor = 0;
       this.lastRippleTs = 0;
+
+      // Pre-allocated Dreamcore celestial starlight motes orbiting gently in background
+      this.motes = new Array(MOTE_CAPACITY);
+      for (let i = 0; i < MOTE_CAPACITY; i++) {
+        const angle = (i / MOTE_CAPACITY) * Math.PI * 2 + (i % 3) * 0.4;
+        const radiusRatio = 0.24 + ((i * 37) % 100) / 420;
+        this.motes[i] = {
+          angle,
+          speed: (0.045 + (i % 5) * 0.016) * (i % 2 === 0 ? 1 : -1),
+          radiusRatio,
+          phase: i * 1.17,
+          size: i % 4 === 0 ? 5.2 : 2.0 + (i % 3) * 0.7,
+          isStar: i % 4 === 0,
+          isRose: i % 3 === 1,
+        };
+      }
 
       // Smoothed visual state
       this.smoothEnergy = 0;
@@ -181,6 +222,7 @@
       this.cachedRgb = hexToRgb(accentHex);
       this.nebulaSprite = createRadialSprite(this.cachedRgb, "nebula");
       this.coreSprite = createRadialSprite(this.cachedRgb, "core");
+      this.roseSprite = createRadialSprite(this.cachedRgb, "rose");
       this.coolSprite = createRadialSprite(this.cachedRgb, "cool");
     }
 
@@ -201,17 +243,16 @@
       slot.x = x;
       slot.y = y;
       slot.born = timeSec;
-      slot.life = 2.2 + (1 - closeness) * 0.9;
-      // Close whispers emit tighter focused ripples; distant sounds radiate wider airy rings
-      slot.maxRadius = 46 + (1 - closeness) * 44 + energy * 42;
-      slot.lineW = 1.2 + closeness * 0.9;
+      slot.life = 2.3 + (1 - closeness) * 0.9;
+      slot.maxRadius = 46 + (1 - closeness) * 44 + energy * 44;
+      slot.lineW = 1.15 + closeness * 0.85;
       this.rippleCursor = (this.rippleCursor + 1) % RIPPLE_CAPACITY;
     }
 
     updateEdgeGlows(pan, closeness, behind, energy, dimFactor) {
-      const baseStrength = (0.26 + closeness * 0.56) * (0.58 + energy * 1.45) * (1 - behind * 0.18) * dimFactor;
-      const leftOp = clamp(Math.max(0, -pan) * baseStrength, 0, 0.82);
-      const rightOp = clamp(Math.max(0, pan) * baseStrength, 0, 0.82);
+      const baseStrength = (0.28 + closeness * 0.56) * (0.58 + energy * 1.45) * (1 - behind * 0.18) * dimFactor;
+      const leftOp = clamp(Math.max(0, -pan) * baseStrength, 0, 0.84);
+      const rightOp = clamp(Math.max(0, pan) * baseStrength, 0, 0.84);
 
       if (this.edgeGlowL && Math.abs(leftOp - this.lastLeftOp) > 0.004) {
         this.lastLeftOp = leftOp;
@@ -229,7 +270,7 @@
 
     updatePortraitRim(angleDeg, closeness, behind, energy, dimFactor) {
       if (!this.avatarRimLight) return;
-      const rimOp = clamp((0.18 + closeness * 0.34 + behind * 0.24 + energy * 0.28) * dimFactor, 0, 0.85);
+      const rimOp = clamp((0.24 + closeness * 0.34 + behind * 0.22 + energy * 0.28) * dimFactor, 0, 0.9);
       this.avatarRimLight.style.setProperty("--rim-angle", `${Math.round(angleDeg)}deg`);
       if (Math.abs(rimOp - this.lastRimOp) > 0.005) {
         this.lastRimOp = rimOp;
@@ -243,13 +284,12 @@
       energy = 0,
       timeSec = 0,
       dt = 0.016,
-      accentHex = "#9b87f5",
+      accentHex = "#b48cff",
       isPlaying = false,
       isDimmed = false,
       isDragging = false,
       reducedMotion = false,
     }) {
-      // Throttle canvas cadence in sleep-dim mode (~24fps) to conserve OLED & battery
       if (isDimmed && this.lastRenderSec >= 0 && timeSec - this.lastRenderSec < 0.041) {
         return;
       }
@@ -266,50 +306,88 @@
       const cx = w / 2;
       const cy = h / 2;
       const maxR = 1.05;
-      const scale = (w * 0.43) / maxR;
+      const scale = (w * 0.41) / maxR;
       const rgb = this.cachedRgb;
+      const roseRgb = { r: 244, g: 196, b: 228 };
+      const pearlRgb = { r: 252, g: 246, b: 255 };
 
-      // Smooth audio energy: brisk attack, silky bedtime release
       const attack = energy > this.smoothEnergy ? 0.32 : 0.1;
       this.smoothEnergy += (energy - this.smoothEnergy) * attack;
       const e = this.smoothEnergy;
 
       const { closeness, behind, pan, angleDeg } = computeDepthMetrics(x, z);
-      const breath = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeSec * 1.38);
-      const dimFactor = isDimmed ? 0.34 : 1.0;
+      const breath = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeSec * 1.32);
+      const dimFactor = isDimmed ? 0.32 : 1.0;
 
-      // Sound-source position in CSS pixels
-      const ox = cx + x * scale;
-      const oy = cy + z * scale;
+      // Keep the luminous voice satellite orbiting cleanly OUTSIDE the portrait halo
+      // so it never overlaps the center moon glyph or custom partner portrait
+      const rawOx = x * scale;
+      const rawOy = z * scale;
+      const rawDistPx = Math.hypot(rawOx, rawOy);
+      const minOrbitPx = w * 0.255;
+      const maxOrbitPx = w * 0.39;
+      let ox = cx + rawOx;
+      let oy = cy + rawOy;
+      if (rawDistPx < minOrbitPx) {
+        const angle = rawDistPx > 0.001 ? Math.atan2(rawOy, rawOx) : Math.PI;
+        ox = cx + Math.cos(angle) * minOrbitPx;
+        oy = cy + Math.sin(angle) * minOrbitPx;
+      } else if (rawDistPx > maxOrbitPx) {
+        const angle = Math.atan2(rawOy, rawOx);
+        ox = cx + Math.cos(angle) * maxOrbitPx;
+        oy = cy + Math.sin(angle) * maxOrbitPx;
+      }
 
       ctx.clearRect(0, 0, w, h);
 
-      // 1) Interactive-only guide ring (zero visual clutter at rest)
+      // 0) Ethereal Dreamcore starlight motes & 4-point sparkles drifting softly
+      if (!reducedMotion && w >= 160) {
+        ctx.save();
+        for (let i = 0; i < MOTE_CAPACITY; i++) {
+          const m = this.motes[i];
+          const a = m.angle + timeSec * m.speed;
+          const r = w * m.radiusRatio + Math.sin(timeSec * 0.7 + m.phase) * 5;
+          const mx = cx + Math.cos(a) * r;
+          const my = cy + Math.sin(a) * r;
+          const twinkle = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(timeSec * 1.9 + m.phase));
+          const alpha = twinkle * (m.isStar ? 0.58 : 0.36) * dimFactor;
+          const col = m.isRose ? roseRgb : pearlRgb;
+          if (m.isStar) {
+            drawFourPointStar(ctx, mx, my, m.size * (0.8 + 0.35 * twinkle), alpha, col);
+          } else {
+            ctx.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(mx, my, m.size * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 1) Interactive-only celestial guide ring (appears ONLY while dragging)
       const guideTarget = isDragging ? 1 : 0;
       this.dragGuideAlpha += (guideTarget - this.dragGuideAlpha) * Math.min(1, stepDt * 9);
       if (this.dragGuideAlpha > 0.01) {
         ctx.save();
-        ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.18 * this.dragGuideAlpha * dimFactor).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.24 * this.dragGuideAlpha * dimFactor).toFixed(3)})`;
         ctx.lineWidth = 1;
-        ctx.setLineDash([4, 6]);
+        ctx.setLineDash([4, 7]);
         ctx.beginPath();
-        ctx.arc(cx, cy, w * 0.38, 0, Math.PI * 2);
+        ctx.arc(cx, cy, w * 0.39, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Subtle inner ear-proximity halo during drag
         ctx.setLineDash([]);
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.08 * this.dragGuideAlpha * dimFactor).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(248, 224, 245, ${(0.14 * this.dragGuideAlpha * dimFactor).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(cx, cy, w * 0.25, 0, Math.PI * 2);
+        ctx.arc(cx, cy, w * 0.255, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // 2) Update & draw finger-drag / swift-move luminous light trail
+      // 2) Luminous drag / orbit comet trail
       if (!reducedMotion) {
-        const moveDist =
-          this.lastTrailX === null ? 999 : Math.hypot(ox - this.lastTrailX, oy - this.lastTrailY);
-        if ((isDragging && moveDist > 2.2) || moveDist > 7.5) {
+        const moveDist = this.lastTrailX === null ? 999 : Math.hypot(ox - this.lastTrailX, oy - this.lastTrailY);
+        if ((isDragging && moveDist > 2.2) || moveDist > 7.0) {
           this.pushTrailPoint(ox, oy, 18 + closeness * 10 + e * 14);
         }
 
@@ -318,23 +396,23 @@
         for (let i = 0; i < TRAIL_CAPACITY; i++) {
           const pt = this.trail[i];
           if (pt.life <= 0) continue;
-          pt.life = Math.max(0, pt.life - stepDt * (isDragging ? 1.9 : 2.6));
+          pt.life = Math.max(0, pt.life - stepDt * (isDragging ? 1.8 : 2.5));
           if (pt.life <= 0.01) continue;
 
           const easeLife = pt.life * pt.life;
           const r = pt.size * (0.45 + 0.55 * pt.life);
           if (this.coreSprite) {
-            ctx.globalAlpha = easeLife * (isDragging ? 0.36 : 0.22) * dimFactor;
+            ctx.globalAlpha = easeLife * (isDragging ? 0.42 : 0.24) * dimFactor;
             ctx.drawImage(this.coreSprite, pt.x - r, pt.y - r, r * 2, r * 2);
           }
         }
         ctx.restore();
       }
 
-      // 3) Concentric whisper ripples (audio-reactive & breath-paced)
+      // 3) Concentric whisper halo ripples
       if (!reducedMotion) {
-        const rippleInterval = isPlaying ? 1.85 : 3.4;
-        if ((isPlaying && e > 0.065 && timeSec - this.lastRippleTs > 0.72) || timeSec - this.lastRippleTs > rippleInterval) {
+        const rippleInterval = isPlaying ? 1.8 : 3.3;
+        if ((isPlaying && e > 0.06 && timeSec - this.lastRippleTs > 0.72) || timeSec - this.lastRippleTs > rippleInterval) {
           this.spawnRipple(ox, oy, timeSec, closeness, e);
           this.lastRippleTs = timeSec;
         }
@@ -351,8 +429,11 @@
           const t = age / rp.life;
           const eased = 1 - (1 - t) * (1 - t);
           const radius = 10 + eased * rp.maxRadius;
-          const alpha = (1 - t) * (1 - t) * (0.28 + closeness * 0.12) * (1 - behind * 0.28) * dimFactor;
-          ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(3)})`;
+          const alpha = (1 - t) * (1 - t) * (0.34 + closeness * 0.14) * (1 - behind * 0.25) * dimFactor;
+          ctx.strokeStyle =
+            closeness > 0.55
+              ? `rgba(244, 196, 232, ${alpha.toFixed(3)})`
+              : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(3)})`;
           ctx.lineWidth = rp.lineW * (1 - t * 0.45);
           ctx.beginPath();
           ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
@@ -361,14 +442,14 @@
         ctx.restore();
       }
 
-      // 4) Soft whisper connection glow from sound source toward center portrait
+      // 4) Soft luminous silk filament connecting sound orb to center avatar
       ctx.save();
       const beamGrad = ctx.createLinearGradient(ox, oy, cx, cy);
-      beamGrad.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.24 * (0.7 + closeness * 0.45) * dimFactor).toFixed(3)})`);
-      beamGrad.addColorStop(0.65, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.06 * dimFactor).toFixed(3)})`);
+      beamGrad.addColorStop(0, `rgba(246, 226, 255, ${(0.32 * (0.7 + closeness * 0.45) * dimFactor).toFixed(3)})`);
+      beamGrad.addColorStop(0.42, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.18 * dimFactor).toFixed(3)})`);
       beamGrad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
       ctx.strokeStyle = beamGrad;
-      ctx.lineWidth = 2 + closeness * 3.2;
+      ctx.lineWidth = 1.8 + closeness * 3.0;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(ox, oy);
@@ -376,40 +457,45 @@
       ctx.stroke();
       ctx.restore();
 
-      // 5) 3-Layer Multi-Layer Breathing Aura (Pre-rendered Offscreen Sprites)
+      // 5) 3-Layer Dreamcore Celestial Breathing Aura
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
-      // Distance-coupled focus: closer = compact warm core, farther = wider diffuse glow
       const focusSpread = 1 + (1 - closeness) * 0.42 + behind * 0.16;
 
-      // Layer A: Outer slow-breathing nebula
-      const nebulaR = (54 * focusSpread + breath * 14 + e * 28);
+      // Layer A: Wide atmospheric lavender-violet nebula
+      const nebulaR = 58 * focusSpread + breath * 14 + e * 30;
       if (this.nebulaSprite) {
-        ctx.globalAlpha = clamp((0.46 + breath * 0.16 + e * 0.24) * dimFactor, 0, 0.88);
+        ctx.globalAlpha = clamp((0.5 + breath * 0.16 + e * 0.24) * dimFactor, 0, 0.9);
         ctx.drawImage(this.nebulaSprite, ox - nebulaR, oy - nebulaR, nebulaR * 2, nebulaR * 2);
       }
 
-      // Layer B: Mid voice-reactive chromatic bloom (shifts subtly cooler when behind head)
-      const midR = (30 * focusSpread + breath * 5 + e * 22);
-      const midSprite = behind > 0.35 && this.coolSprite ? this.coolSprite : this.coreSprite;
+      // Layer B: Mid voice-reactive dream-rose (when intimate) / amethyst / cool-behind bloom
+      const midR = 32 * focusSpread + breath * 5 + e * 22;
+      const midSprite =
+        behind > 0.35 && this.coolSprite
+          ? this.coolSprite
+          : closeness > 0.62 && this.roseSprite
+          ? this.roseSprite
+          : this.coreSprite;
       if (midSprite) {
-        ctx.globalAlpha = clamp((0.52 + closeness * 0.22 + e * 0.32) * (1 - behind * 0.2) * dimFactor, 0, 0.92);
+        ctx.globalAlpha = clamp((0.56 + closeness * 0.22 + e * 0.32) * (1 - behind * 0.18) * dimFactor, 0, 0.94);
         ctx.drawImage(midSprite, ox - midR, oy - midR, midR * 2, midR * 2);
       }
 
-      // Layer C: Focused warm inner pearl core
-      const coreR = (6.5 + (1 - closeness) * 2.2 + breath * 1.4 + e * 4.8) * (isDragging ? 1.15 : 1);
-      const coreAlpha = clamp((0.86 - (1 - closeness) * 0.22 - behind * 0.28 + e * 0.14) * dimFactor, 0.12, 0.95);
+      // Layer C: Luminous pearl-crystal core + delicate 4-point star glint
+      const coreR = (6.6 + (1 - closeness) * 2.0 + breath * 1.4 + e * 4.8) * (isDragging ? 1.16 : 1);
+      const coreAlpha = clamp((0.9 - (1 - closeness) * 0.2 - behind * 0.26 + e * 0.14) * dimFactor, 0.14, 0.96);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = `rgba(253, 250, 255, ${coreAlpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(255, 250, 255, ${coreAlpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(ox, oy, coreR, 0, Math.PI * 2);
       ctx.fill();
 
+      drawFourPointStar(ctx, ox, oy, coreR * (1.85 + e * 1.1), coreAlpha * 0.78, pearlRgb);
       ctx.restore();
 
-      // 6) GPU-composited left/right viewport edge glows & directional portrait rim-light
+      // 6) GPU-composited viewport edge glows & directional portrait rim-light
       this.updateEdgeGlows(pan, closeness, behind, e, dimFactor);
       this.updatePortraitRim(angleDeg, closeness, behind, e, dimFactor);
     }
