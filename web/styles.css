@@ -1860,7 +1860,47 @@ body.sleep-dim .sleep-dim-hint { opacity: 1; }
 .usage-sub { font-size: 10px; color: var(--text-dim); }
 
 .capture-top-row,
+.capture-select-row,
 .capture-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.mini-btn.ghost {
+  background: rgba(16, 11, 32, 0.72);
+  border-color: rgba(226, 206, 255, 0.22);
+  color: var(--muted);
+}
+
+.mini-btn.accent {
+  background: linear-gradient(150deg, rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.44), rgba(86, 56, 150, 0.85));
+  border-color: rgba(244, 224, 255, 0.56);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.voice-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tiny-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 210, 255, 0.3);
+  background: rgba(24, 16, 46, 0.76);
+  color: #efe4ff;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tiny-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
 
 .takes-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; }
 

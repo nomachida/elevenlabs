@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
   <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=22" />
 </head>
 <body class="view-profile">
   <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
@@ -140,7 +140,10 @@
       <div class="group-row">
         <div class="group-row-head">
           <label class="group-label" for="voiceSelect">声の切り替え</label>
-          <span id="voiceActiveLabel" class="tiny-badge">Agent標準</span>
+          <div class="voice-head-tools">
+            <span id="voiceActiveLabel" class="tiny-badge">Agent標準</span>
+            <button id="voiceSyncQuickBtn" class="tiny-icon-btn" type="button" title="アカウントの全ボイスを取得・更新">↻</button>
+          </div>
         </div>
         <select id="voiceSelect" class="clean-select">
           <option value="default">Agent標準</option>
@@ -500,9 +503,15 @@
               <option value="ren">YoruNe: れん</option>
             </select>
           </div>
+          <div class="capture-select-row">
+            <button id="selectAllTakesBtn" class="mini-btn ghost" type="button">すべて選択</button>
+            <button id="selectSavedTakesBtn" class="mini-btn ghost" type="button">保存済のみ選択</button>
+            <button id="clearSelectedTakesBtn" class="mini-btn ghost" type="button">選択解除</button>
+          </div>
           <div class="capture-actions">
             <button id="saveSelectedTakesBtn" class="mini-btn" type="button">選択を固定保存(0cr)</button>
-            <button id="downloadSelectedWavBtn" class="mini-btn" type="button">選択WAV書出</button>
+            <button id="downloadSelectedZipBtn" class="mini-btn accent" type="button">ZIP一括保存（iPhoneファイル）</button>
+            <button id="downloadSelectedWavBtn" class="mini-btn" type="button">選択WAV個別書出</button>
             <button id="exportYoruNeBundleBtn" class="mini-btn" type="button">YoruNe JSON/SQL</button>
           </div>
           <div id="capturedTakesList" class="takes-list">
@@ -610,6 +619,15 @@
               <input id="ttsStabilitySlider" class="dream-range" type="range" min="20" max="85" value="42" />
             </div>
 
+            <div class="field">
+              <label for="elevenlabsApiKeyInput">ElevenLabs API Key（全ボイス自動取得用・端末内のみ保存）</label>
+              <input id="elevenlabsApiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk_... (voices_read 権限付き)" />
+            </div>
+            <div class="sheet-btn-row">
+              <button id="syncAccountVoicesBtn" class="secondary-glass-btn" type="button">↻ アカウントの全ボイスを取得</button>
+            </div>
+            <div id="accountVoicesStatus" class="hint">API Key を入力して取得すると、アカウント内の全ボイスから直接切り替えられます。</div>
+
             <div class="field"><label for="agentIdInput">ElevenLabs Agent ID</label><input id="agentIdInput" type="text" autocomplete="off" spellcheck="false" /></div>
             <div class="field"><label for="toruVoiceInput">toru_v3 Voice ID</label><input id="toruVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
             <div class="field"><label for="akariVoiceInput">akari_v2 Voice ID</label><input id="akariVoiceInput" type="text" autocomplete="off" spellcheck="false" /></div>
@@ -627,11 +645,11 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=21"></script>
-  <script src="./spatial_visual.js?v=21"></script>
-  <script src="./asmr_director.js?v=21"></script>
-  <script src="./clip_recorder.js?v=21"></script>
-  <script src="./routines.js?v=21"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./avatar_store.js?v=22"></script>
+  <script src="./spatial_visual.js?v=22"></script>
+  <script src="./asmr_director.js?v=22"></script>
+  <script src="./clip_recorder.js?v=22"></script>
+  <script src="./routines.js?v=22"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>

@@ -166,6 +166,183 @@
     };
   }
 
+  // --- Zero-Dependency Standard PKZIP (STORE / UTF-8) Builder for iPhone Files & Desktop ---
+  const CRC32_TABLE = (() => {
+    const tbl = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      tbl[i] = c >>> 0;
+    }
+    return tbl;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function toDosDateTime(date = new Date()) {
+    const year = Math.max(1980, date.getFullYear());
+    const dosTime =
+      ((date.getHours() & 0x1f) << 11) |
+      ((date.getMinutes() & 0x3f) << 5) |
+      ((date.getSeconds() >> 1) & 0x1f);
+    const dosDate =
+      (((year - 1980) & 0x7f) << 9) |
+      (((date.getMonth() + 1) & 0x0f) << 5) |
+      (date.getDate() & 0x1f);
+    return { dosTime, dosDate };
+  }
+
+  /**
+   * Build a valid standard PKZIP (STORE, UTF-8) ArrayBuffer from `{ name, data }` entries.
+   * Extracts natively in 1 tap on iOS Files app, macOS Archive Utility, and Windows Explorer.
+   */
+  function buildZipBuffer(entries, now = new Date()) {
+    const encoder = new TextEncoder();
+    const { dosTime, dosDate } = toDosDateTime(now);
+    const prepared = [];
+    let localTotal = 0;
+    let centralTotal = 0;
+
+    for (const entry of entries || []) {
+      const nameBytes = encoder.encode(String(entry.name || "file.bin"));
+      const raw =
+        entry.data instanceof Uint8Array
+          ? entry.data
+          : entry.data instanceof ArrayBuffer
+            ? new Uint8Array(entry.data)
+            : typeof entry.data === "string"
+              ? encoder.encode(entry.data)
+              : new Uint8Array(entry.data || 0);
+      const checksum = crc32(raw);
+      prepared.push({
+        nameBytes,
+        data: raw,
+        crc: checksum,
+        offset: localTotal,
+      });
+      localTotal += 30 + nameBytes.length + raw.length;
+      centralTotal += 46 + nameBytes.length;
+    }
+
+    const totalSize = localTotal + centralTotal + 22;
+    const out = new Uint8Array(totalSize);
+    const view = new DataView(out.buffer);
+    let pos = 0;
+
+    // 1. Local file headers + file data
+    for (const item of prepared) {
+      view.setUint32(pos, 0x04034b50, true); // Local file header signature
+      view.setUint16(pos + 4, 20, true); // Version needed (2.0)
+      view.setUint16(pos + 6, 0x0800, true); // UTF-8 filename flag
+      view.setUint16(pos + 8, 0, true); // Compression: STORE (0)
+      view.setUint16(pos + 10, dosTime, true);
+      view.setUint16(pos + 12, dosDate, true);
+      view.setUint32(pos + 14, item.crc, true);
+      view.setUint32(pos + 18, item.data.length, true);
+      view.setUint32(pos + 22, item.data.length, true);
+      view.setUint16(pos + 26, item.nameBytes.length, true);
+      view.setUint16(pos + 28, 0, true); // Extra field length
+      out.set(item.nameBytes, pos + 30);
+      pos += 30 + item.nameBytes.length;
+      out.set(item.data, pos);
+      pos += item.data.length;
+    }
+
+    // 2. Central directory headers
+    const centralStart = pos;
+    for (const item of prepared) {
+      view.setUint32(pos, 0x02014b50, true); // Central file header signature
+      view.setUint16(pos + 4, 20, true); // Version made by
+      view.setUint16(pos + 6, 20, true); // Version needed
+      view.setUint16(pos + 8, 0x0800, true); // UTF-8 filename flag
+      view.setUint16(pos + 10, 0, true); // Compression: STORE
+      view.setUint16(pos + 12, dosTime, true);
+      view.setUint16(pos + 14, dosDate, true);
+      view.setUint32(pos + 16, item.crc, true);
+      view.setUint32(pos + 20, item.data.length, true);
+      view.setUint32(pos + 24, item.data.length, true);
+      view.setUint16(pos + 28, item.nameBytes.length, true);
+      view.setUint16(pos + 30, 0, true); // Extra length
+      view.setUint16(pos + 32, 0, true); // Comment length
+      view.setUint16(pos + 34, 0, true); // Disk number
+      view.setUint16(pos + 36, 0, true); // Internal attrs
+      view.setUint32(pos + 38, 0, true); // External attrs
+      view.setUint32(pos + 42, item.offset, true); // Relative offset of local header
+      out.set(item.nameBytes, pos + 46);
+      pos += 46 + item.nameBytes.length;
+    }
+
+    // 3. End of central directory record (EOCD)
+    view.setUint32(pos, 0x06054b50, true);
+    view.setUint16(pos + 4, 0, true); // Disk number
+    view.setUint16(pos + 6, 0, true); // Start disk
+    view.setUint16(pos + 8, prepared.length, true);
+    view.setUint16(pos + 10, prepared.length, true);
+    view.setUint32(pos + 12, centralTotal, true);
+    view.setUint32(pos + 16, centralStart, true);
+    view.setUint16(pos + 20, 0, true); // Comment length
+
+    return out.buffer;
+  }
+
+  /**
+   * Pack selected/saved clips (WAV + manifest.json) into a single .zip ArrayBuffer
+   * for reliable 1-tap export to iPhone Files app or desktop.
+   */
+  function buildSavedClipsZipBundle(
+    clips,
+    { tenantSlug = "yorune", characterSlug = "shizuku", now = new Date() } = {}
+  ) {
+    const validClips = (clips || []).filter((c) => c && c.wavBuffer);
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const stamp =
+      `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_` +
+      `${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+    const folder = `yorune_clips_${stamp}`;
+    const usedNames = new Set();
+    const entries = [];
+    const normalizedClips = [];
+
+    validClips.forEach((clip, idx) => {
+      let fname = buildYoruNeFilename({
+        voicePreset: clip.voiceName || clip.voicePreset || characterSlug,
+        category: clip.category,
+        index: idx + 1,
+        ext: "wav",
+      });
+      if (usedNames.has(fname)) {
+        fname = `${String(idx + 1).padStart(3, "0")}_${fname}`;
+      }
+      usedNames.add(fname);
+      entries.push({
+        name: `${folder}/${fname}`,
+        data: clip.wavBuffer,
+      });
+      normalizedClips.push({ ...clip, filename: fname });
+    });
+
+    const manifest = buildYoruNePresetBundle(normalizedClips, { tenantSlug, characterSlug });
+    entries.push({
+      name: `${folder}/manifest.json`,
+      data: JSON.stringify(manifest, null, 2),
+    });
+
+    return {
+      zipBuffer: buildZipBuffer(entries, now),
+      filename: `${folder}.zip`,
+      count: validClips.length,
+      manifest,
+    };
+  }
+
   // --- IndexedDB Persistence (Browser Local Library) ---
   function openDb() {
     return new Promise((resolve, reject) => {
@@ -237,6 +414,9 @@
     buildYoruNeFilename,
     buildClipTitleFromText,
     buildYoruNePresetBundle,
+    crc32,
+    buildZipBuffer,
+    buildSavedClipsZipBundle,
     saveClipToDb,
     loadAllClipsFromDb,
     deleteClipFromDb,

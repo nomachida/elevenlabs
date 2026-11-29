@@ -134,7 +134,11 @@
   const captureSummaryBadge = document.getElementById("captureSummaryBadge");
   const captureAiOnlyToggle = document.getElementById("captureAiOnlyToggle");
   const exportCharSlugSelect = document.getElementById("exportCharSlugSelect");
+  const selectAllTakesBtn = document.getElementById("selectAllTakesBtn");
+  const selectSavedTakesBtn = document.getElementById("selectSavedTakesBtn");
+  const clearSelectedTakesBtn = document.getElementById("clearSelectedTakesBtn");
   const saveSelectedTakesBtn = document.getElementById("saveSelectedTakesBtn");
+  const downloadSelectedZipBtn = document.getElementById("downloadSelectedZipBtn");
   const downloadSelectedWavBtn = document.getElementById("downloadSelectedWavBtn");
   const exportYoruNeBundleBtn = document.getElementById("exportYoruNeBundleBtn");
   const capturedTakesList = document.getElementById("capturedTakesList");
@@ -165,6 +169,10 @@
   const ttsSpeedVal = document.getElementById("ttsSpeedVal");
   const ttsStabilitySlider = document.getElementById("ttsStabilitySlider");
   const ttsStabilityVal = document.getElementById("ttsStabilityVal");
+  const elevenlabsApiKeyInput = document.getElementById("elevenlabsApiKeyInput");
+  const syncAccountVoicesBtn = document.getElementById("syncAccountVoicesBtn");
+  const voiceSyncQuickBtn = document.getElementById("voiceSyncQuickBtn");
+  const accountVoicesStatus = document.getElementById("accountVoicesStatus");
   const agentIdInput = document.getElementById("agentIdInput");
   const toruVoiceInput = document.getElementById("toruVoiceInput");
   const akariVoiceInput = document.getElementById("akariVoiceInput");
@@ -310,8 +318,45 @@
     return `lab_${state.voicePreset}`;
   }
 
+  function isAccountVoicePreset(presetKey) {
+    return typeof presetKey === "string" && presetKey.startsWith("account:");
+  }
+
+  function findAccountVoiceByPreset(presetKey) {
+    if (!isAccountVoicePreset(presetKey)) return null;
+    const vid = presetKey.slice("account:".length);
+    return accountVoices.find((v) => v.voice_id === vid) || null;
+  }
+
+  function getVoiceDisplayMeta(presetKey) {
+    if (isAccountVoicePreset(presetKey)) {
+      const found = findAccountVoiceByPreset(presetKey);
+      if (found) {
+        const catAccent =
+          found.category === "cloned"
+            ? "#c096ff"
+            : found.category === "generated"
+              ? "#f0a4d0"
+              : "#8ea8ff";
+        return {
+          label: found.name || found.voice_id.slice(0, 8),
+          accent: catAccent,
+          category: found.category || "account",
+          voiceId: found.voice_id,
+        };
+      }
+      return {
+        label: presetKey.slice("account:".length, "account:".length + 8),
+        accent: "#b48cff",
+        category: "account",
+        voiceId: presetKey.slice("account:".length),
+      };
+    }
+    return VOICE_META[presetKey] || VOICE_META.default;
+  }
+
   async function syncAvatarForCurrentVoice() {
-    const meta = VOICE_META[state.voicePreset] || VOICE_META.default;
+    const meta = getVoiceDisplayMeta(state.voicePreset);
     let custom = null;
     if (AvatarStoreLib) {
       custom = (await AvatarStoreLib.getCustomAvatar(avatarStorageKey())) || (await AvatarStoreLib.getCustomAvatar("lab_default"));
@@ -800,6 +845,9 @@
     data: "FyvTdJxFftyjPUHPv+RfGoByKppwzjQo2qOpq/UTueM/zyJF+UaWj1/Jy4+d94aIAaj7p+04DV2sXy3QNSVLbSPQhYAUY/HMiZhcxb6Bofs7mN1HpXzs9zVK2jgduE1eonvOy6fTZcQxRXvtBxser0hUgqXiQ3XqS/lPuxE9+55E+gLUmmxtnmXGl5gbavS/KDFqqpCVo1VnX5JUxOsIv+xCtgA0AERWsPhUUd+rKC5ni6298HWLF2q5lwCYP1Arfbq5/86ywuceCnU7g7sJHodruzNAKudCfHQIaTQ8pawj8uqh+IcTO3iiCLdEE3qg8u7Ylw==",
   };
   const UNLOCK_STORAGE_KEY = "binaural_unlocked_cfg_v3";
+  const EL_API_KEY_STORAGE = "binaural_el_api_key_v1";
+  const ACCOUNT_VOICES_STORAGE = "binaural_account_voices_v1";
+  let accountVoices = [];
   const VOICE_INPUTS = {
     toru_v3: { el: toruVoiceInput, param: "toru_voice", storage: "binaural_toru_voice_id" },
     akari_v2: { el: akariVoiceInput, param: "akari_voice", storage: "binaural_akari_voice_id" },
@@ -870,11 +918,16 @@
     localStorage.removeItem(UNLOCK_STORAGE_KEY);
     localStorage.removeItem("binaural_unlocked_cfg_v1");
     localStorage.removeItem("binaural_agent_id");
+    localStorage.removeItem(EL_API_KEY_STORAGE);
+    localStorage.removeItem(ACCOUNT_VOICES_STORAGE);
+    accountVoices = [];
+    if (elevenlabsApiKeyInput) elevenlabsApiKeyInput.value = "";
     agentIdInput.value = "";
     for (const meta of Object.values(VOICE_INPUTS)) {
       localStorage.removeItem(meta.storage);
       meta.el.value = "";
     }
+    rebuildVoiceSelectOptions();
     updateVoiceUi();
     showScreen("profile");
     lockOverlay.classList.remove("hidden");
@@ -919,8 +972,194 @@
   });
   lockBtn.addEventListener("click", lockApp);
 
+  // --- ElevenLabs Account Voices Auto-Sync ---
+  const STATIC_VOICE_OPTIONS = [
+    { value: "default", label: "Agent標準" },
+    { value: "toru_v3", label: "toru_v3 (仮: toru_v2)" },
+    { value: "akari_v2", label: "akari_v2" },
+    { value: "natori_v1", label: "natori_v1" },
+    { value: "hochi_1", label: "hochi_1" },
+    { value: "rika_v1", label: "rika_v1" },
+  ];
+
+  function loadCachedAccountVoices() {
+    try {
+      const savedKey = localStorage.getItem(EL_API_KEY_STORAGE) || "";
+      if (elevenlabsApiKeyInput && savedKey) {
+        elevenlabsApiKeyInput.value = savedKey;
+      }
+      const raw = localStorage.getItem(ACCOUNT_VOICES_STORAGE);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          accountVoices = parsed.filter((v) => v && v.voice_id && v.name);
+        }
+      }
+    } catch (_) {
+      accountVoices = [];
+    }
+    rebuildVoiceSelectOptions();
+  }
+
+  function rebuildVoiceSelectOptions() {
+    if (!voiceSelect) return;
+    const prevValue = state.voicePreset || voiceSelect.value || "default";
+    voiceSelect.innerHTML = "";
+
+    if (accountVoices.length === 0) {
+      for (const opt of STATIC_VOICE_OPTIONS) {
+        const el = document.createElement("option");
+        el.value = opt.value;
+        el.textContent = opt.label;
+        voiceSelect.appendChild(el);
+      }
+      voiceSelect.value = VALID_VOICE_PRESETS.includes(prevValue) ? prevValue : "default";
+      return;
+    }
+
+    const customList = accountVoices.filter((v) => v.category !== "premade");
+    const premadeList = accountVoices.filter((v) => v.category === "premade");
+
+    const defOpt = document.createElement("option");
+    defOpt.value = "default";
+    defOpt.textContent = "Agent標準";
+    voiceSelect.appendChild(defOpt);
+
+    if (customList.length > 0) {
+      const grp = document.createElement("optgroup");
+      grp.label = `アカウントのマイボイス (${customList.length}件)`;
+      for (const v of customList) {
+        const el = document.createElement("option");
+        el.value = `account:${v.voice_id}`;
+        const tag = v.category === "generated" ? "生成" : v.category === "cloned" ? "クローン" : v.category || "";
+        el.textContent = tag ? `${v.name} [${tag}]` : v.name;
+        grp.appendChild(el);
+      }
+      voiceSelect.appendChild(grp);
+    }
+
+    if (premadeList.length > 0) {
+      const grp = document.createElement("optgroup");
+      grp.label = `アカウント内プリセット (${premadeList.length}件)`;
+      for (const v of premadeList) {
+        const el = document.createElement("option");
+        el.value = `account:${v.voice_id}`;
+        el.textContent = v.name;
+        grp.appendChild(el);
+      }
+      voiceSelect.appendChild(grp);
+    }
+
+    const manualGrp = document.createElement("optgroup");
+    manualGrp.label = "手動設定プリセット";
+    for (const opt of STATIC_VOICE_OPTIONS.slice(1)) {
+      const el = document.createElement("option");
+      el.value = opt.value;
+      el.textContent = opt.label;
+      manualGrp.appendChild(el);
+    }
+    voiceSelect.appendChild(manualGrp);
+
+    if (Array.from(voiceSelect.options).some((o) => o.value === prevValue)) {
+      voiceSelect.value = prevValue;
+    } else {
+      voiceSelect.value = "default";
+      state.voicePreset = "default";
+    }
+    if (accountVoicesStatus) {
+      accountVoicesStatus.textContent = `取得済み: 計 ${accountVoices.length} 件（マイボイス ${customList.length} 件）`;
+    }
+  }
+
+  async function syncAccountVoices({ silent = false } = {}) {
+    const apiKey = (elevenlabsApiKeyInput ? elevenlabsApiKeyInput.value.trim() : "") ||
+      (localStorage.getItem(EL_API_KEY_STORAGE) || "").trim();
+    if (!apiKey) {
+      if (!silent) {
+        openSheet(settingsSheet);
+        const devDetails = settingsSheet ? settingsSheet.querySelector(".dev-details") : null;
+        if (devDetails) devDetails.open = true;
+        if (elevenlabsApiKeyInput) {
+          setTimeout(() => elevenlabsApiKeyInput.focus(), 180);
+        }
+        showError("詳細設定で ElevenLabs API Key（voices_read 権限付き）を入力してください。");
+      }
+      return false;
+    }
+
+    localStorage.setItem(EL_API_KEY_STORAGE, apiKey);
+    if (syncAccountVoicesBtn) syncAccountVoicesBtn.disabled = true;
+    if (voiceSyncQuickBtn) voiceSyncQuickBtn.disabled = true;
+    if (accountVoicesStatus && !silent) {
+      accountVoicesStatus.textContent = "ElevenLabs アカウントから全ボイスを取得中…";
+    }
+
+    try {
+      const res = await fetch("https://api.elevenlabs.io/v1/voices", {
+        method: "GET",
+        headers: { "xi-api-key": apiKey },
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        const msg = errBody?.detail?.message || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      const list = Array.isArray(data?.voices) ? data.voices : [];
+      const catRank = (c) => (c === "generated" ? 0 : c === "cloned" ? 1 : c === "professional" ? 2 : c === "premade" ? 4 : 3);
+      accountVoices = list
+        .filter((v) => v && v.voice_id && v.name)
+        .map((v) => ({
+          voice_id: v.voice_id,
+          name: v.name,
+          category: v.category || "other",
+          language: v.labels?.language || "",
+        }))
+        .sort((a, b) => catRank(a.category) - catRank(b.category) || a.name.localeCompare(b.name, "ja"));
+
+      localStorage.setItem(ACCOUNT_VOICES_STORAGE, JSON.stringify(accountVoices));
+      rebuildVoiceSelectOptions();
+      updateVoiceUi();
+      const customCount = accountVoices.filter((v) => v.category !== "premade").length;
+      if (!silent) {
+        showError("");
+        if (accountVoicesStatus) {
+          accountVoicesStatus.textContent = `✓ ${accountVoices.length} 件のボイスを同期しました（マイボイス ${customCount} 件）`;
+        }
+      }
+      return true;
+    } catch (err) {
+      if (!silent) {
+        showError(`ボイス一覧の取得に失敗しました: ${err.message || err}`);
+        if (accountVoicesStatus) {
+          accountVoicesStatus.textContent = `取得エラー: ${err.message || err}`;
+        }
+      }
+      return false;
+    } finally {
+      if (syncAccountVoicesBtn) syncAccountVoicesBtn.disabled = false;
+      if (voiceSyncQuickBtn) voiceSyncQuickBtn.disabled = false;
+    }
+  }
+
+  if (elevenlabsApiKeyInput) {
+    elevenlabsApiKeyInput.addEventListener("change", () => {
+      const k = elevenlabsApiKeyInput.value.trim();
+      if (k) localStorage.setItem(EL_API_KEY_STORAGE, k);
+      else localStorage.removeItem(EL_API_KEY_STORAGE);
+    });
+  }
+  if (syncAccountVoicesBtn) {
+    syncAccountVoicesBtn.addEventListener("click", () => syncAccountVoices({ silent: false }));
+  }
+  if (voiceSyncQuickBtn) {
+    voiceSyncQuickBtn.addEventListener("click", () => syncAccountVoices({ silent: false }));
+  }
+
+  loadCachedAccountVoices();
+
   const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
-  if (VALID_VOICE_PRESETS.includes(initialVoicePreset)) {
+  if (VALID_VOICE_PRESETS.includes(initialVoicePreset) || isAccountVoicePreset(initialVoicePreset)) {
     state.voicePreset = initialVoicePreset;
   }
 
@@ -952,17 +1191,25 @@
   }
 
   function getSelectedVoiceId() {
+    if (isAccountVoicePreset(state.voicePreset)) {
+      return state.voicePreset.slice("account:".length).trim();
+    }
     const meta = VOICE_INPUTS[state.voicePreset];
     return meta ? meta.el.value.trim() : "";
   }
 
   function updateVoiceUi() {
-    voiceSelect.value = state.voicePreset;
-    const meta = VOICE_META[state.voicePreset] || VOICE_META.default;
+    if (voiceSelect && Array.from(voiceSelect.options).some((o) => o.value === state.voicePreset)) {
+      voiceSelect.value = state.voicePreset;
+    }
+    const meta = getVoiceDisplayMeta(state.voicePreset);
     if (profileVoiceTitle) profileVoiceTitle.textContent = meta.label;
     if (callVoiceName) callVoiceName.textContent = meta.label;
     if (state.voicePreset === "default") {
       voiceActiveLabel.textContent = "Agent標準";
+    } else if (isAccountVoicePreset(state.voicePreset)) {
+      const tag = meta.category === "generated" ? "生成" : meta.category === "cloned" ? "クローン" : "アカウント";
+      voiceActiveLabel.textContent = `${tag} · 選択中`;
     } else {
       const vid = getSelectedVoiceId();
       voiceActiveLabel.textContent = vid ? `${state.voicePreset} 設定済` : `${state.voicePreset} (ID未入力)`;
@@ -1637,6 +1884,7 @@
       text: take.text,
       category: take.category,
       voicePreset: take.voicePreset,
+      voiceName: take.voiceName || getVoiceDisplayMeta(take.voicePreset).label,
       tonePreset: take.tonePreset,
       sampleRate: take.sampleRate,
       durationMs: take.durationMs,
@@ -1647,12 +1895,33 @@
     refreshAllStarButtons();
   }
 
+  function updateCaptureSelectionSummary() {
+    const savedCount = capturedTakes.filter((t) => t.saved).length;
+    const selectedCount = capturedTakes.filter((t) => t.selected).length;
+    if (captureSummaryBadge) {
+      captureSummaryBadge.textContent =
+        selectedCount > 0
+          ? `採取 ${capturedTakes.length} / 保存 ${savedCount} / 選択 ${selectedCount}`
+          : `採取 ${capturedTakes.length} / 保存 ${savedCount}`;
+    }
+    if (selectAllTakesBtn) {
+      const allSelected = capturedTakes.length > 0 && selectedCount === capturedTakes.length;
+      selectAllTakesBtn.textContent = allSelected ? "すべて解除" : "すべて選択";
+    }
+    if (downloadSelectedZipBtn) {
+      const targetCount = selectedCount > 0 ? selectedCount : savedCount;
+      downloadSelectedZipBtn.textContent =
+        selectedCount > 0
+          ? `選択${selectedCount}件をZIP保存（iPhone）`
+          : targetCount > 0
+            ? `保存済${targetCount}件をZIP保存（iPhone）`
+            : "ZIP一括保存（iPhoneファイル）";
+    }
+  }
+
   function renderCapturedTakesUi() {
     if (!capturedTakesList) return;
-    const savedCount = capturedTakes.filter((t) => t.saved).length;
-    if (captureSummaryBadge) {
-      captureSummaryBadge.textContent = `採取 ${capturedTakes.length} / 保存 ${savedCount}`;
-    }
+    updateCaptureSelectionSummary();
 
     if (capturedTakes.length === 0) {
       capturedTakesList.innerHTML =
@@ -1673,6 +1942,7 @@
       chk.checked = Boolean(take.selected);
       chk.addEventListener("change", () => {
         take.selected = chk.checked;
+        updateCaptureSelectionSummary();
       });
 
       const textEl = document.createElement("div");
@@ -1687,7 +1957,8 @@
 
       const info = document.createElement("span");
       const secStr = `${(take.durationMs / 1000).toFixed(1)}s`;
-      info.innerHTML = `${take.voicePreset} · ${secStr}` + (take.saved ? ' · <span class="take-saved-tag">保存済(0cr)</span>' : "");
+      const voiceLabel = take.voiceName || getVoiceDisplayMeta(take.voicePreset).label || take.voicePreset;
+      info.innerHTML = `${voiceLabel} · ${secStr}` + (take.saved ? ' · <span class="take-saved-tag">保存済(0cr)</span>' : "");
 
       const controls = document.createElement("div");
       controls.className = "take-controls";
@@ -1782,6 +2053,7 @@
       text: cap.text || "",
       category: cap.category || asmrDirector.primaryCategory || "breath",
       voicePreset: cap.voicePreset || state.voicePreset,
+      voiceName: getVoiceDisplayMeta(cap.voicePreset || state.voicePreset).label,
       tonePreset: cap.tonePreset || state.tonePreset,
       sampleRate: cap.sampleRate,
       durationMs: Math.round(durationMs),
@@ -3672,6 +3944,84 @@
     });
   });
 
+  if (selectAllTakesBtn) {
+    selectAllTakesBtn.addEventListener("click", () => {
+      if (capturedTakes.length === 0) {
+        showError("選択できるクリップがまだありません。");
+        return;
+      }
+      const allSelected = capturedTakes.every((t) => t.selected);
+      for (const take of capturedTakes) {
+        take.selected = !allSelected;
+      }
+      renderCapturedTakesUi();
+    });
+  }
+
+  if (selectSavedTakesBtn) {
+    selectSavedTakesBtn.addEventListener("click", () => {
+      const savedCount = capturedTakes.filter((t) => t.saved).length;
+      if (savedCount === 0) {
+        showError("保存済み（0cr）のクリップがまだありません。");
+        return;
+      }
+      for (const take of capturedTakes) {
+        take.selected = Boolean(take.saved);
+      }
+      showError("");
+      renderCapturedTakesUi();
+    });
+  }
+
+  if (clearSelectedTakesBtn) {
+    clearSelectedTakesBtn.addEventListener("click", () => {
+      for (const take of capturedTakes) {
+        take.selected = false;
+      }
+      renderCapturedTakesUi();
+    });
+  }
+
+  if (downloadSelectedZipBtn) {
+    downloadSelectedZipBtn.addEventListener("click", async () => {
+      const picked = capturedTakes.filter((t) => t.selected && t.wavBuffer);
+      const target = picked.length > 0 ? picked : capturedTakes.filter((t) => t.saved && t.wavBuffer);
+      if (target.length === 0) {
+        showError("書き出すクリップがありません（★で保存するか、チェックを入れてください）。");
+        return;
+      }
+      showError("");
+      const charSlug = exportCharSlugSelect ? exportCharSlugSelect.value : "shizuku";
+      const packed = RecorderLib.buildSavedClipsZipBundle(target, {
+        tenantSlug: "yorune",
+        characterSlug: charSlug,
+      });
+      const zipBlob = new Blob([packed.zipBuffer], { type: "application/zip" });
+
+      // Prefer iOS / mobile native Share Sheet ("ファイル"に保存) when file sharing is supported
+      try {
+        if (typeof File !== "undefined" && navigator.share && navigator.canShare) {
+          const zipFile = new File([zipBlob], packed.filename, { type: "application/zip" });
+          if (navigator.canShare({ files: [zipFile] })) {
+            await navigator.share({
+              files: [zipFile],
+              title: `YoruNe 保存クリップ (${packed.count}件)`,
+              text: "「\"ファイル\"に保存」を選ぶと、iPhone のファイルアプリへ一括保存できます。",
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return; // User closed Share Sheet intentionally
+        }
+      }
+
+      // Standard 1-file ZIP download fallback (also works cleanly on iOS Safari -> ファイル/ダウンロード)
+      triggerBlobDownload(zipBlob, packed.filename);
+    });
+  }
+
   downloadSelectedWavBtn.addEventListener("click", () => {
     const picked = capturedTakes.filter((t) => t.selected);
     if (picked.length === 0) {
@@ -3681,7 +4031,7 @@
     showError("");
     picked.forEach((take, idx) => {
       const fname = RecorderLib.buildYoruNeFilename({
-        voicePreset: take.voicePreset,
+        voicePreset: take.voiceName || take.voicePreset,
         category: take.category,
         index: idx + 1,
         ext: "wav",
@@ -3734,6 +4084,9 @@
   renderRoutineBuilderSteps();
   updateUsageUi();
   loadSavedTakesFromDb();
+  if (localStorage.getItem(EL_API_KEY_STORAGE)) {
+    syncAccountVoices({ silent: true });
+  }
 
   // --- 60fps Spatial Visual & Binaural Update Loop ---
   let lastFrameTs = performance.now();
