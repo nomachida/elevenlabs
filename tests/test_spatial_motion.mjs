@@ -50,3 +50,15 @@ test('computeOrganicPosition drift mode sweeps full left to right over time', ()
   assert.ok(Math.min(...xs) < -0.35, 'drift should reach left ear');
   assert.ok(Math.max(...xs) > 0.35, 'drift should reach right ear');
 });
+
+test('computeOrganicPosition zero-drift mode stays ultra-close while wandering quasi-randomly between ears', () => {
+  const pts = [];
+  for (let t = 0; t <= 45; t += 0.5) {
+    pts.push(Vis.computeOrganicPosition({ mode: 'zero-drift', timeSec: t, seedOffset: 7.5 }));
+  }
+  const xs = pts.map((p) => p.x);
+  const radii = pts.map((p) => Math.hypot(p.x, p.z));
+  assert.ok(Math.min(...xs) < -0.15, 'zero-drift should lean tightly into left ear');
+  assert.ok(Math.max(...xs) > 0.15, 'zero-drift should lean tightly into right ear');
+  assert.ok(Math.max(...radii) <= 0.36, `zero-drift should remain ultra-close (max r=${Math.max(...radii)})`);
+});

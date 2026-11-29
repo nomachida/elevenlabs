@@ -155,6 +155,7 @@
   const autoIntervalSelect = document.getElementById("autoIntervalSelect");
   const cueLengthSelect = document.getElementById("cueLengthSelect");
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
+  const zeroDistanceToggle = document.getElementById("zeroDistanceToggle");
   const binauralSlider = document.getElementById("binauralSlider");
   const binauralVal = document.getElementById("binauralVal");
   const spatialSwaySlider = document.getElementById("spatialSwaySlider");
@@ -233,6 +234,8 @@
     captureAiOnly: true,
     binauralDepth: 0.90,
     spatialSway: 0.75,
+    zeroDistanceForce: false,
+    motionSeedOffset: Math.random() * 100,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
     masterVolume: 0.90,
@@ -250,12 +253,17 @@
   // Web Audio Dual-Ear Binaural Graph nodes
   let audioCtx = null;
   let inputBus = null;
+  let subCutFilter = null;
   let lowShelf = null;
+  let intimacyDip = null;
+  let deEsser = null;
   let highShelf = null;
   let delayL = null;
   let delayR = null;
   let shadowL = null;
   let shadowR = null;
+  let airL = null;
+  let airR = null;
   let gainL = null;
   let gainR = null;
   let merger = null;
@@ -263,6 +271,7 @@
   let reverbSend = null;
   let convolver = null;
   let compressor = null;
+  let safetyLimiter = null;
   let masterGain = null;
   let analyser = null;
   let analyserBins = null;
@@ -1385,10 +1394,27 @@
     inputBus = audioCtx.createGain();
     inputBus.gain.value = 1.0;
 
+    subCutFilter = audioCtx.createBiquadFilter();
+    subCutFilter.type = "highpass";
+    subCutFilter.frequency.value = 28;
+    subCutFilter.Q.value = 0.7;
+
     lowShelf = audioCtx.createBiquadFilter();
     lowShelf.type = "lowshelf";
-    lowShelf.frequency.value = 160;
+    lowShelf.frequency.value = 150;
     lowShelf.gain.value = 2.5;
+
+    intimacyDip = audioCtx.createBiquadFilter();
+    intimacyDip.type = "peaking";
+    intimacyDip.frequency.value = 2800;
+    intimacyDip.Q.value = 1.1;
+    intimacyDip.gain.value = 0.0;
+
+    deEsser = audioCtx.createBiquadFilter();
+    deEsser.type = "peaking";
+    deEsser.frequency.value = 6400;
+    deEsser.Q.value = 2.4;
+    deEsser.gain.value = 0.0;
 
     highShelf = audioCtx.createBiquadFilter();
     highShelf.type = "highshelf";
@@ -1407,6 +1433,16 @@
     shadowR.type = "lowpass";
     shadowR.frequency.value = 18000;
     shadowR.Q.value = 0.65;
+
+    airL = audioCtx.createBiquadFilter();
+    airL.type = "highshelf";
+    airL.frequency.value = 8500;
+    airL.gain.value = 0.0;
+
+    airR = audioCtx.createBiquadFilter();
+    airR.type = "highshelf";
+    airR.frequency.value = 8500;
+    airR.gain.value = 0.0;
 
     gainL = audioCtx.createGain();
     gainR = audioCtx.createGain();
@@ -1428,6 +1464,13 @@
     compressor.attack.value = 0.008;
     compressor.release.value = 0.16;
 
+    safetyLimiter = audioCtx.createDynamicsCompressor();
+    safetyLimiter.threshold.value = -1.5;
+    safetyLimiter.knee.value = 3;
+    safetyLimiter.ratio.value = 12.0;
+    safetyLimiter.attack.value = 0.001;
+    safetyLimiter.release.value = 0.06;
+
     masterGain = audioCtx.createGain();
     masterGain.gain.value = state.masterVolume;
 
@@ -1435,17 +1478,22 @@
     analyser.fftSize = 256;
     analyserBins = new Uint8Array(analyser.frequencyBinCount);
 
-    inputBus.connect(lowShelf);
-    lowShelf.connect(highShelf);
+    inputBus.connect(subCutFilter);
+    subCutFilter.connect(lowShelf);
+    lowShelf.connect(intimacyDip);
+    intimacyDip.connect(deEsser);
+    deEsser.connect(highShelf);
 
     highShelf.connect(delayL);
     delayL.connect(shadowL);
-    shadowL.connect(gainL);
+    shadowL.connect(airL);
+    airL.connect(gainL);
     gainL.connect(merger, 0, 0);
 
     highShelf.connect(delayR);
     delayR.connect(shadowR);
-    shadowR.connect(gainR);
+    shadowR.connect(airR);
+    airR.connect(gainR);
     gainR.connect(merger, 0, 1);
 
     merger.connect(dryGain);
@@ -1454,7 +1502,8 @@
 
     dryGain.connect(compressor);
     convolver.connect(compressor);
-    compressor.connect(masterGain);
+    compressor.connect(safetyLimiter);
+    safetyLimiter.connect(masterGain);
     masterGain.connect(analyser);
     analyser.connect(audioCtx.destination);
 
@@ -1462,37 +1511,70 @@
     return audioCtx;
   }
 
+  function isZeroDistanceActive() {
+    return state.mode === "zero-drift" || Boolean(state.zeroDistanceForce);
+  }
+
   function computeBinauralParams(x, z) {
+    const zeroDist = isZeroDistanceActive();
     const dist = Math.max(0.16, Math.hypot(x, z));
     const sinAz = Math.max(-1, Math.min(1, x / dist));
     const panMag = Math.abs(sinAz);
     const closeness = Math.max(0, Math.min(1, (0.95 - dist) / 0.78));
     const depth = state.binauralDepth;
 
-    const maxAttenDb = (8.0 + 16.0 * closeness) * depth;
+    // Zero-distance mode intensifies ILD (up to 34dB far-ear attenuation), far-ear head shadow (down to 580Hz),
+    // near-ear-only 8.5kHz breath air, warmth (+7.8dB), mid intimacy dip (-2.6dB), and collapses room reverb (~1.5%).
+    const maxAttenDb = (zeroDist ? 14.0 + 20.0 * closeness : 8.0 + 16.0 * closeness) * depth;
     const farGain = Math.pow(10, -(maxAttenDb * panMag) / 20);
-    const distAtten = 1.0 / (0.68 + 0.55 * dist);
+    const distAtten = (zeroDist ? 1.08 : 1.0) / (0.68 + 0.55 * dist);
 
     let gL = distAtten;
     let gR = distAtten;
     if (sinAz <= 0) gR = distAtten * farGain;
     else gL = distAtten * farGain;
 
-    const itdSec = panMag * 0.00068 * depth;
+    const itdSec = panMag * (zeroDist ? 0.00072 : 0.00068) * depth;
     const dL = sinAz > 0 ? itdSec : 0.0;
     const dR = sinAz < 0 ? itdSec : 0.0;
 
     const backFactor = Math.max(0, Math.min(1, z / dist));
     const baseCutoff = 18000 - backFactor * 11500 * depth;
-    const shadowStrength = panMag * (0.45 + 0.55 * closeness) * depth;
-    const farCutoff = Math.max(850, baseCutoff * Math.pow(950 / Math.max(baseCutoff, 1000), shadowStrength));
+    const shadowStrength = panMag * (zeroDist ? 0.62 + 0.38 * closeness : 0.45 + 0.55 * closeness) * depth;
+    const shadowFloor = zeroDist ? 580 : 850;
+    const farCutoff = Math.max(shadowFloor, baseCutoff * Math.pow((zeroDist ? 620 : 950) / Math.max(baseCutoff, 1000), shadowStrength));
 
     const cutL = sinAz > 0 ? farCutoff : baseCutoff;
     const cutR = sinAz < 0 ? farCutoff : baseCutoff;
 
-    const lowBoost = closeness * 5.0 * state.proximityAmount;
-    const highBoost = (closeness * 3.5 - (1 - closeness) * 1.5) * state.proximityAmount;
-    return { gL, gR, dL, dR, cutL, cutR, lowBoost, highBoost };
+    // Per-ear air shelf (8.5kHz) boosts airy breath ONLY on the near ear in zero-distance mode
+    const nearAirBoost = zeroDist ? (2.4 + 2.6 * closeness) * state.proximityAmount : 0.0;
+    const airGainL = sinAz <= 0 ? nearAirBoost * (0.35 + 0.65 * panMag) : nearAirBoost * (1 - panMag) * 0.35;
+    const airGainR = sinAz >= 0 ? nearAirBoost * (0.35 + 0.65 * panMag) : nearAirBoost * (1 - panMag) * 0.35;
+
+    const lowBoost = closeness * (zeroDist ? 7.8 : 5.0) * state.proximityAmount;
+    const highBoost = zeroDist
+      ? 0.6 * state.proximityAmount
+      : (closeness * 3.5 - (1 - closeness) * 1.5) * state.proximityAmount;
+
+    const reverbLevel = zeroDist
+      ? Math.min(state.reverbAmount, 0.018 + (1 - closeness) * 0.04)
+      : state.reverbAmount;
+
+    return {
+      zeroDist,
+      gL,
+      gR,
+      dL,
+      dR,
+      cutL,
+      cutR,
+      airGainL,
+      airGainR,
+      lowBoost,
+      highBoost,
+      reverbLevel,
+    };
   }
 
   let bgSpatialScheduledUntil = 0;
@@ -1512,9 +1594,12 @@
       delayR.delayTime,
       shadowL.frequency,
       shadowR.frequency,
+      airL ? airL.gain : null,
+      airR ? airR.gain : null,
       lowShelf.gain,
       highShelf.gain,
-    ];
+      reverbSend ? reverbSend.gain : null,
+    ].filter(Boolean);
     for (const p of params) {
       try {
         if (typeof p.cancelAndHoldAtTime === "function") p.cancelAndHoldAtTime(now);
@@ -1542,6 +1627,7 @@
       timeSec: now,
       swayAmount: state.spatialSway,
       isDragging: false,
+      seedOffset: state.motionSeedOffset,
     });
     const p0 = computeBinauralParams(startPos.x, startPos.z);
     gainL.gain.setValueAtTime(p0.gL, now);
@@ -1550,8 +1636,11 @@
     delayR.delayTime.setValueAtTime(p0.dR, now);
     shadowL.frequency.setValueAtTime(p0.cutL, now);
     shadowR.frequency.setValueAtTime(p0.cutR, now);
+    if (airL) airL.gain.setValueAtTime(p0.airGainL, now);
+    if (airR) airR.gain.setValueAtTime(p0.airGainR, now);
     lowShelf.gain.setValueAtTime(p0.lowBoost, now);
     highShelf.gain.setValueAtTime(p0.highBoost, now);
+    if (reverbSend) reverbSend.gain.setValueAtTime(p0.reverbLevel, now);
 
     const steps = Math.ceil(horizonSec / stepSec);
     for (let i = 1; i <= steps; i++) {
@@ -1563,6 +1652,7 @@
         timeSec: t,
         swayAmount: state.spatialSway,
         isDragging: false,
+        seedOffset: state.motionSeedOffset,
       });
       const p = computeBinauralParams(pos.x, pos.z);
       gainL.gain.linearRampToValueAtTime(p.gL, t);
@@ -1571,8 +1661,11 @@
       delayR.delayTime.linearRampToValueAtTime(p.dR, t);
       shadowL.frequency.linearRampToValueAtTime(p.cutL, t);
       shadowR.frequency.linearRampToValueAtTime(p.cutR, t);
+      if (airL) airL.gain.linearRampToValueAtTime(p.airGainL, t);
+      if (airR) airR.gain.linearRampToValueAtTime(p.airGainR, t);
       lowShelf.gain.linearRampToValueAtTime(p.lowBoost, t);
       highShelf.gain.linearRampToValueAtTime(p.highBoost, t);
+      if (reverbSend) reverbSend.gain.linearRampToValueAtTime(p.reverbLevel, t);
     }
     bgSpatialScheduledUntil = now + horizonSec;
   }
@@ -1590,10 +1683,21 @@
     delayR.delayTime.setTargetAtTime(p.dR, now, tc);
     shadowL.frequency.setTargetAtTime(p.cutL, now, tc);
     shadowR.frequency.setTargetAtTime(p.cutR, now, tc);
+    if (airL) airL.gain.setTargetAtTime(p.airGainL, now, tc);
+    if (airR) airR.gain.setTargetAtTime(p.airGainR, now, tc);
+
+    if (subCutFilter) subCutFilter.frequency.setTargetAtTime(p.zeroDist ? 62 : 28, now, 0.12);
+    if (intimacyDip) intimacyDip.gain.setTargetAtTime(p.zeroDist ? -2.6 : 0.0, now, 0.12);
+    if (deEsser) deEsser.gain.setTargetAtTime(p.zeroDist ? -2.8 : 0.0, now, 0.12);
+    if (compressor) {
+      compressor.threshold.setTargetAtTime(p.zeroDist ? -16 : -3, now, 0.15);
+      compressor.ratio.setTargetAtTime(p.zeroDist ? 3.1 : 2.0, now, 0.15);
+      compressor.attack.setTargetAtTime(p.zeroDist ? 0.004 : 0.008, now, 0.15);
+    }
 
     lowShelf.gain.setTargetAtTime(p.lowBoost, now, 0.08);
     highShelf.gain.setTargetAtTime(p.highBoost, now, 0.08);
-    reverbSend.gain.setTargetAtTime(state.reverbAmount, now, 0.08);
+    reverbSend.gain.setTargetAtTime(p.reverbLevel, now, 0.10);
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
 
@@ -3601,6 +3705,7 @@
     { mode: "right", label: "右耳" },
     { mode: "behind", label: "うしろ" },
     { mode: "drift", label: "ゆらぎ" },
+    { mode: "zero-drift", label: "ゼロ距離" },
   ];
 
   function setMode(mode) {
@@ -4182,6 +4287,16 @@
   }
 
   // --- 60fps Spatial Visual & Binaural Update Loop + iOS Sleep-Safe Background Automation ---
+  if (zeroDistanceToggle) {
+    state.zeroDistanceForce = localStorage.getItem("binaural_zero_dist_v1") === "1";
+    zeroDistanceToggle.checked = state.zeroDistanceForce;
+    zeroDistanceToggle.addEventListener("change", () => {
+      state.zeroDistanceForce = zeroDistanceToggle.checked;
+      localStorage.setItem("binaural_zero_dist_v1", state.zeroDistanceForce ? "1" : "0");
+      applySpatialToAudio();
+    });
+  }
+
   if (spatialSwaySlider) {
     const savedSway = parseFloat(localStorage.getItem("binaural_spatial_sway_v1") || "");
     if (Number.isFinite(savedSway) && savedSway >= 0 && savedSway <= 1.5) {
@@ -4211,6 +4326,7 @@
           timeSec: getMotionTimeSec(),
           swayAmount: state.spatialSway,
           isDragging: state.isDragging,
+          seedOffset: state.motionSeedOffset,
         });
         state.x = synced.x;
         state.z = synced.z;
@@ -4250,6 +4366,7 @@
         timeSec: motionTime,
         swayAmount: state.spatialSway,
         isDragging: state.isDragging,
+        seedOffset: state.motionSeedOffset,
       });
       desiredX = organic.x;
       desiredZ = organic.z;

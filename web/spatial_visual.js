@@ -75,11 +75,34 @@
     timeSec = 0,
     swayAmount = 0.75,
     isDragging = false,
+    seedOffset = 0,
   } = {}) {
     if (isDragging) {
       return { x: baseX, z: baseZ };
     }
-    const t = Number.isFinite(timeSec) ? timeSec : 0;
+    const t = (Number.isFinite(timeSec) ? timeSec : 0) + (Number.isFinite(seedOffset) ? seedOffset : 0);
+
+    if (mode === "zero-drift") {
+      // Quasi-random ultra-close ear-to-ear wandering with organic linger at each ear (~1-3cm feel)
+      // Uses 3 incommensurate frequencies + soft tanh dwell so it never sounds like a mechanical sine loop
+      const rawSide =
+        Math.sin(t * 0.23) * 0.62 +
+        Math.sin(t * 0.41 + 1.73) * 0.34 +
+        Math.sin(t * 0.67 + 3.11) * 0.16;
+      const side = Math.tanh(rawSide * 1.55); // lingers gently near -1 (left ear) and +1 (right ear)
+      // Subtle 5-second breathing pulse in/out of ear canal
+      const breathPulse = Math.sin(t * 1.15 + 0.5) * 0.022 + Math.sin(t * 0.53) * 0.015;
+      // Keep ultra-close radius (~0.17 - 0.25) when lingering at an ear, gently curving behind when crossing
+      const crossing = 1 - Math.abs(side);
+      const earRadius = clamp(0.185 + breathPulse + crossing * 0.045, 0.16, 0.27);
+      const x = side * earRadius;
+      const z =
+        -0.01 +
+        crossing * 0.14 +
+        Math.sin(t * 0.31 + 0.9) * 0.045 +
+        Math.cos(t * 0.79) * 0.02;
+      return { x: clamp(x, -0.32, 0.32), z: clamp(z, -0.14, 0.28) };
+    }
 
     if (mode === "drift") {
       const phase = t * 0.42;
