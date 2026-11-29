@@ -60,6 +60,74 @@
     return { dist, closeness, behind, pan, angleDeg };
   }
 
+  /**
+   * Compute organic binaural position at `timeSec` for ALL spatial modes:
+   * - `drift`: full figure-8 ear-to-ear sweep
+   * - `left` / `right` / `behind` / `center` / `per-turn` / `custom`:
+   *   adds subtle, non-repeating breathing/head-leaning micro-sway scaled by `swayAmount`
+   *   while keeping the voice safely anchored to the intended ear or behind-head region.
+   * Pure function shared by both 60fps UI renderLoop and iOS sleep-safe AudioParam scheduling.
+   */
+  function computeOrganicPosition({
+    mode = "left",
+    baseX = -0.28,
+    baseZ = -0.02,
+    timeSec = 0,
+    swayAmount = 0.75,
+    isDragging = false,
+  } = {}) {
+    if (isDragging) {
+      return { x: baseX, z: baseZ };
+    }
+    const t = Number.isFinite(timeSec) ? timeSec : 0;
+
+    if (mode === "drift") {
+      const phase = t * 0.42;
+      const x = Math.sin(phase) * 0.42 + Math.sin(t * 0.17) * 0.03;
+      const z = -0.06 + Math.cos(phase * 2) * 0.10 + Math.sin(t * 0.23) * 0.025;
+      return { x: clamp(x, -0.95, 0.95), z: clamp(z, -0.95, 0.95) };
+    }
+
+    const sway = clamp(Number.isFinite(swayAmount) ? swayAmount : 0.75, 0, 1.5);
+    if (sway <= 0.001) {
+      return { x: baseX, z: baseZ };
+    }
+
+    let dx = 0;
+    let dz = 0;
+    if (mode === "left" || mode === "right") {
+      dx = (Math.sin(t * 0.52) * 0.055 + Math.sin(t * 0.83 + 1.1) * 0.025) * sway;
+      dz = (Math.sin(t * 0.37 + 0.6) * 0.070 + Math.cos(t * 0.61) * 0.030) * sway;
+    } else if (mode === "behind") {
+      dx = (Math.sin(t * 0.44) * 0.14 + Math.sin(t * 0.71 + 0.8) * 0.04) * sway;
+      dz = (Math.sin(t * 0.33 + 0.5) * 0.060 + Math.cos(t * 0.57) * 0.020) * sway;
+    } else {
+      dx = (Math.sin(t * 0.48) * 0.075 + Math.sin(t * 0.79 + 0.9) * 0.030) * sway;
+      dz = (Math.sin(t * 0.35 + 0.4) * 0.065 + Math.cos(t * 0.59) * 0.025) * sway;
+    }
+
+    let x = baseX + dx;
+    let z = baseZ + dz;
+
+    // Keep anchored ear modes safely on their intended ear/region
+    if (mode === "left") x = Math.min(-0.14, x);
+    else if (mode === "right") x = Math.max(0.14, x);
+    else if (mode === "behind") z = Math.max(0.16, z);
+
+    const r = Math.hypot(x, z);
+    if (r < 0.16) {
+      const s = 0.16 / Math.max(r, 0.001);
+      x *= s;
+      z *= s;
+    } else if (r > 1.05) {
+      const s = 1.05 / r;
+      x *= s;
+      z *= s;
+    }
+
+    return { x, z };
+  }
+
   function createRadialSprite(rgb, variant) {
     if (typeof document === "undefined") return null;
     const off = document.createElement("canvas");
@@ -506,5 +574,6 @@
     describeSoftPosition,
     hexToRgb,
     computeDepthMetrics,
+    computeOrganicPosition,
   };
 });

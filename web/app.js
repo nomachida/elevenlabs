@@ -157,6 +157,8 @@
   const sleepTimerSelect = document.getElementById("sleepTimerSelect");
   const binauralSlider = document.getElementById("binauralSlider");
   const binauralVal = document.getElementById("binauralVal");
+  const spatialSwaySlider = document.getElementById("spatialSwaySlider");
+  const spatialSwayVal = document.getElementById("spatialSwayVal");
   const proximitySlider = document.getElementById("proximitySlider");
   const proximityVal = document.getElementById("proximityVal");
   const reverbSlider = document.getElementById("reverbSlider");
@@ -230,6 +232,7 @@
     airBridgeEnabled: true,
     captureAiOnly: true,
     binauralDepth: 0.90,
+    spatialSway: 0.75,
     proximityAmount: 0.80,
     reverbAmount: 0.12,
     masterVolume: 0.90,
@@ -1459,13 +1462,9 @@
     return audioCtx;
   }
 
-  function applySpatialToAudio(immediate = false) {
-    if (!audioCtx || !gainL || !gainR) return;
-    const now = audioCtx.currentTime;
-    const tc = immediate ? 0.005 : 0.05;
-
-    const dist = Math.max(0.16, Math.hypot(state.x, state.z));
-    const sinAz = Math.max(-1, Math.min(1, state.x / dist));
+  function computeBinauralParams(x, z) {
+    const dist = Math.max(0.16, Math.hypot(x, z));
+    const sinAz = Math.max(-1, Math.min(1, x / dist));
     const panMag = Math.abs(sinAz);
     const closeness = Math.max(0, Math.min(1, (0.95 - dist) / 0.78));
     const depth = state.binauralDepth;
@@ -1483,7 +1482,7 @@
     const dL = sinAz > 0 ? itdSec : 0.0;
     const dR = sinAz < 0 ? itdSec : 0.0;
 
-    const backFactor = Math.max(0, Math.min(1, state.z / dist));
+    const backFactor = Math.max(0, Math.min(1, z / dist));
     const baseCutoff = 18000 - backFactor * 11500 * depth;
     const shadowStrength = panMag * (0.45 + 0.55 * closeness) * depth;
     const farCutoff = Math.max(850, baseCutoff * Math.pow(950 / Math.max(baseCutoff, 1000), shadowStrength));
@@ -1493,16 +1492,107 @@
 
     const lowBoost = closeness * 5.0 * state.proximityAmount;
     const highBoost = (closeness * 3.5 - (1 - closeness) * 1.5) * state.proximityAmount;
+    return { gL, gR, dL, dR, cutL, cutR, lowBoost, highBoost };
+  }
 
-    gainL.gain.setTargetAtTime(gL, now, tc);
-    gainR.gain.setTargetAtTime(gR, now, tc);
-    delayL.delayTime.setTargetAtTime(dL, now, tc);
-    delayR.delayTime.setTargetAtTime(dR, now, tc);
-    shadowL.frequency.setTargetAtTime(cutL, now, tc);
-    shadowR.frequency.setTargetAtTime(cutR, now, tc);
+  let bgSpatialScheduledUntil = 0;
 
-    lowShelf.gain.setTargetAtTime(lowBoost, now, 0.08);
-    highShelf.gain.setTargetAtTime(highBoost, now, 0.08);
+  function getMotionTimeSec() {
+    return audioCtx ? audioCtx.currentTime : performance.now() / 1000;
+  }
+
+  function cancelBackgroundSpatialAutomation() {
+    bgSpatialScheduledUntil = 0;
+    if (!audioCtx || !gainL || !gainR) return;
+    const now = audioCtx.currentTime;
+    const params = [
+      gainL.gain,
+      gainR.gain,
+      delayL.delayTime,
+      delayR.delayTime,
+      shadowL.frequency,
+      shadowR.frequency,
+      lowShelf.gain,
+      highShelf.gain,
+    ];
+    for (const p of params) {
+      try {
+        if (typeof p.cancelAndHoldAtTime === "function") p.cancelAndHoldAtTime(now);
+        else p.cancelScheduledValues(now);
+      } catch (_) {}
+    }
+  }
+
+  /**
+   * Pre-schedule smooth 3D binaural trajectories directly onto native Web Audio AudioParams
+   * so ear-to-ear drift & micro-sway keep moving inside iOS's native audio thread even when
+   * the iPhone screen locks/sleeps and pauses requestAnimationFrame!
+   */
+  function scheduleBackgroundSpatialAutomation(horizonSec = 180, stepSec = 0.4) {
+    if (!audioCtx || !gainL || !gainR || !SpatialVisualLib || !SpatialVisualLib.computeOrganicPosition) return;
+    if (audioCtx.state !== "running") return;
+
+    const now = audioCtx.currentTime;
+    cancelBackgroundSpatialAutomation();
+
+    const startPos = SpatialVisualLib.computeOrganicPosition({
+      mode: state.mode,
+      baseX: state.targetX,
+      baseZ: state.targetZ,
+      timeSec: now,
+      swayAmount: state.spatialSway,
+      isDragging: false,
+    });
+    const p0 = computeBinauralParams(startPos.x, startPos.z);
+    gainL.gain.setValueAtTime(p0.gL, now);
+    gainR.gain.setValueAtTime(p0.gR, now);
+    delayL.delayTime.setValueAtTime(p0.dL, now);
+    delayR.delayTime.setValueAtTime(p0.dR, now);
+    shadowL.frequency.setValueAtTime(p0.cutL, now);
+    shadowR.frequency.setValueAtTime(p0.cutR, now);
+    lowShelf.gain.setValueAtTime(p0.lowBoost, now);
+    highShelf.gain.setValueAtTime(p0.highBoost, now);
+
+    const steps = Math.ceil(horizonSec / stepSec);
+    for (let i = 1; i <= steps; i++) {
+      const t = now + i * stepSec;
+      const pos = SpatialVisualLib.computeOrganicPosition({
+        mode: state.mode,
+        baseX: state.targetX,
+        baseZ: state.targetZ,
+        timeSec: t,
+        swayAmount: state.spatialSway,
+        isDragging: false,
+      });
+      const p = computeBinauralParams(pos.x, pos.z);
+      gainL.gain.linearRampToValueAtTime(p.gL, t);
+      gainR.gain.linearRampToValueAtTime(p.gR, t);
+      delayL.delayTime.linearRampToValueAtTime(p.dL, t);
+      delayR.delayTime.linearRampToValueAtTime(p.dR, t);
+      shadowL.frequency.linearRampToValueAtTime(p.cutL, t);
+      shadowR.frequency.linearRampToValueAtTime(p.cutR, t);
+      lowShelf.gain.linearRampToValueAtTime(p.lowBoost, t);
+      highShelf.gain.linearRampToValueAtTime(p.highBoost, t);
+    }
+    bgSpatialScheduledUntil = now + horizonSec;
+  }
+
+  function applySpatialToAudio(immediate = false) {
+    if (!audioCtx || !gainL || !gainR) return;
+    if (bgSpatialScheduledUntil > 0 && document.hidden) return;
+    const now = audioCtx.currentTime;
+    const tc = immediate ? 0.005 : 0.05;
+    const p = computeBinauralParams(state.x, state.z);
+
+    gainL.gain.setTargetAtTime(p.gL, now, tc);
+    gainR.gain.setTargetAtTime(p.gR, now, tc);
+    delayL.delayTime.setTargetAtTime(p.dL, now, tc);
+    delayR.delayTime.setTargetAtTime(p.dR, now, tc);
+    shadowL.frequency.setTargetAtTime(p.cutL, now, tc);
+    shadowR.frequency.setTargetAtTime(p.cutR, now, tc);
+
+    lowShelf.gain.setTargetAtTime(p.lowBoost, now, 0.08);
+    highShelf.gain.setTargetAtTime(p.highBoost, now, 0.08);
     reverbSend.gain.setTargetAtTime(state.reverbAmount, now, 0.08);
     masterGain.gain.setTargetAtTime(state.masterVolume, now, 0.05);
   }
@@ -3533,6 +3623,9 @@
       state.targetX = -0.24;
       state.targetZ = 0.26;
     }
+    if (document.hidden) {
+      scheduleBackgroundSpatialAutomation(180, 0.4);
+    }
   }
 
   presetButtons.forEach((btn) => {
@@ -4088,22 +4181,87 @@
     syncAccountVoices({ silent: true });
   }
 
-  // --- 60fps Spatial Visual & Binaural Update Loop ---
+  // --- 60fps Spatial Visual & Binaural Update Loop + iOS Sleep-Safe Background Automation ---
+  if (spatialSwaySlider) {
+    const savedSway = parseFloat(localStorage.getItem("binaural_spatial_sway_v1") || "");
+    if (Number.isFinite(savedSway) && savedSway >= 0 && savedSway <= 1.5) {
+      state.spatialSway = savedSway;
+      spatialSwaySlider.value = String(Math.round(savedSway * 100));
+    }
+    if (spatialSwayVal) spatialSwayVal.textContent = `${Math.round(state.spatialSway * 100)}%`;
+    syncRangeFill(spatialSwaySlider);
+    spatialSwaySlider.addEventListener("input", () => {
+      state.spatialSway = Number(spatialSwaySlider.value) / 100;
+      if (spatialSwayVal) spatialSwayVal.textContent = `${spatialSwaySlider.value}%`;
+      syncRangeFill(spatialSwaySlider);
+      localStorage.setItem("binaural_spatial_sway_v1", String(state.spatialSway));
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      scheduleBackgroundSpatialAutomation(180, 0.4);
+    } else {
+      cancelBackgroundSpatialAutomation();
+      if (SpatialVisualLib && SpatialVisualLib.computeOrganicPosition) {
+        const synced = SpatialVisualLib.computeOrganicPosition({
+          mode: state.mode,
+          baseX: state.targetX,
+          baseZ: state.targetZ,
+          timeSec: getMotionTimeSec(),
+          swayAmount: state.spatialSway,
+          isDragging: state.isDragging,
+        });
+        state.x = synced.x;
+        state.z = synced.z;
+      }
+      applySpatialToAudio(true);
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    scheduleBackgroundSpatialAutomation(180, 0.4);
+  });
+
+  // Top up background AudioParam automation every 30s if iOS keeps AudioContext running while locked
+  setInterval(() => {
+    if (document.hidden && audioCtx && audioCtx.state === "running") {
+      if (bgSpatialScheduledUntil - audioCtx.currentTime < 90) {
+        scheduleBackgroundSpatialAutomation(180, 0.4);
+      }
+    }
+  }, 30_000);
+
   let lastFrameTs = performance.now();
 
   function renderLoop(ts) {
     const dt = Math.min(0.1, (ts - lastFrameTs) / 1000);
     lastFrameTs = ts;
 
-    if (state.mode === "drift") {
+    let desiredX = state.targetX;
+    let desiredZ = state.targetZ;
+    const motionTime = getMotionTimeSec();
+
+    if (SpatialVisualLib && SpatialVisualLib.computeOrganicPosition) {
+      const organic = SpatialVisualLib.computeOrganicPosition({
+        mode: state.mode,
+        baseX: state.targetX,
+        baseZ: state.targetZ,
+        timeSec: motionTime,
+        swayAmount: state.spatialSway,
+        isDragging: state.isDragging,
+      });
+      desiredX = organic.x;
+      desiredZ = organic.z;
+    } else if (state.mode === "drift") {
       state.driftPhase += dt * 0.42;
-      state.targetX = Math.sin(state.driftPhase) * 0.42;
-      state.targetZ = -0.06 + Math.cos(state.driftPhase * 2) * 0.10;
+      desiredX = Math.sin(state.driftPhase) * 0.42;
+      desiredZ = -0.06 + Math.cos(state.driftPhase * 2) * 0.10;
     }
 
     const lerp = Math.min(1, dt * 5.0);
-    state.x += (state.targetX - state.x) * lerp;
-    state.z += (state.targetZ - state.z) * lerp;
+    state.x += (desiredX - state.x) * lerp;
+    state.z += (desiredZ - state.z) * lerp;
 
     applySpatialToAudio();
 
