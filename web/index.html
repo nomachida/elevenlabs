@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
   <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=26" />
 </head>
 <body class="view-profile">
   <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
@@ -153,6 +153,32 @@
           <option value="hochi_1">hochi_1</option>
           <option value="rika_v1">rika_v1</option>
         </select>
+      </div>
+
+      <!-- Free-Text Situation & Persona Override (Close-Ear Whisper Foundation) -->
+      <div class="group-row custom-setup-row">
+        <div class="group-row-head">
+          <span class="group-label">シチュエーション ＆ 性格（入力で自動上書き）</span>
+          <span id="customSetupBadge" class="tiny-badge">既定</span>
+        </div>
+        <div class="custom-setup-fields">
+          <input id="customSceneInput" class="clean-input" type="text" maxlength="160" placeholder="シチュエーション（例: 静かな図書館の隣席で内緒話）" autocomplete="off" />
+          <div class="quick-fill-row">
+            <button class="quick-fill-chip" data-fill-target="scene" data-fill-val="静かな図書館の隣席。周りに聞こえないよう耳元でこっそり内緒話をしている" type="button">図書館</button>
+            <button class="quick-fill-chip" data-fill-target="scene" data-fill-val="照明を落とした深夜の個室ヘッドスパ。耳元で優しく声掛けしながら頭をほぐしている" type="button">ヘッドスパ</button>
+            <button class="quick-fill-chip" data-fill-target="scene" data-fill-val="深夜の作業・勉強スペースの隣席。集中を邪魔しないよう時々そっと耳元で応援している" type="button">作業伴走</button>
+            <button class="quick-fill-chip" data-fill-target="scene" data-fill-val="静かな夜行列車の隣席。揺れる車内で距離を詰めてぽつぽつ語りかけている" type="button">夜行列車</button>
+            <button class="quick-fill-chip clear" data-fill-target="scene" data-fill-val="" type="button">クリア</button>
+          </div>
+          <input id="customPersonaInput" class="clean-input" type="text" maxlength="160" placeholder="キャラ性格・口調（例: 少し意地悪な小悪魔系 / クールだけど優しい）" autocomplete="off" />
+          <div class="quick-fill-row">
+            <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="少し意地悪で耳元からからかう小悪魔系。甘く距離を詰めてくる" type="button">小悪魔</button>
+            <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="普段はクールで言葉少なめだが、耳元では不器用に優しく寄り添う" type="button">クール</button>
+            <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="何でも優しく肯定して甘やかしてくれる、お姉さん風の温かい口調" type="button">甘やかし</button>
+            <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="知的で落ち着いたミステリアス系。静かな語彙でゆったり話す" type="button">知的系</button>
+            <button class="quick-fill-chip clear" data-fill-target="persona" data-fill-val="" type="button">クリア</button>
+          </div>
+        </div>
       </div>
 
       <!-- 1-Tap Selected Routine Start (Featured Dreamcore Glow Row) -->
@@ -684,12 +710,12 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=25"></script>
-  <script src="./spatial_visual.js?v=25"></script>
-  <script src="./asmr_director.js?v=25"></script>
-  <script src="./clip_recorder.js?v=25"></script>
-  <script src="./routines.js?v=25"></script>
-  <script src="./reply_variety.js?v=25"></script>
-  <script src="./app.js?v=25"></script>
+  <script src="./avatar_store.js?v=26"></script>
+  <script src="./spatial_visual.js?v=26"></script>
+  <script src="./asmr_director.js?v=26"></script>
+  <script src="./clip_recorder.js?v=26"></script>
+  <script src="./routines.js?v=26"></script>
+  <script src="./reply_variety.js?v=26"></script>
+  <script src="./app.js?v=26"></script>
 </body>
 </html>

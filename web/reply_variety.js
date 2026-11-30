@@ -228,65 +228,133 @@
     buildTurnDirective({
       varietyLevel = "high",
       sceneKey = null,
+      customScene = "",
+      customPersona = "",
       earLabel = "耳元",
       isZeroDistance = false,
       recentReplies = [],
     } = {}) {
-      if (varietyLevel === "off") return "";
+      const cleanCustomScene = String(customScene || "").trim();
+      const cleanCustomPersona = String(customPersona || "").trim();
+      const hasCustom = Boolean(cleanCustomScene || cleanCustomPersona);
+      if (varietyLevel === "off" && !hasCustom) return "";
 
-      if (sceneKey && sceneKey !== "random") {
-        this.activeResolvedScene = resolveSceneKey(sceneKey, this.rng);
-      } else if (sceneKey === "random" && this.activeResolvedScene === "none") {
-        this.activeResolvedScene = resolveSceneKey("random", this.rng);
+      if (!cleanCustomScene) {
+        if (sceneKey && sceneKey !== "random") {
+          this.activeResolvedScene = resolveSceneKey(sceneKey, this.rng);
+        } else if (sceneKey === "random" && this.activeResolvedScene === "none") {
+          this.activeResolvedScene = resolveSceneKey("random", this.rng);
+        }
       }
-
-      const angle = pickNonRepeating(ANGLE_POOL, this.recentAngleIds, 3, this.rng);
-      if (angle) {
-        this.recentAngleIds.push(angle.id);
-        if (this.recentAngleIds.length > 6) this.recentAngleIds.shift();
-      }
-
-      const tagIndices = TAG_PAIR_POOL.map((_, i) => String(i));
-      const pickedTagIdxStr = pickNonRepeating(tagIndices, this.recentTagPairIdx, 3, this.rng);
-      const pickedTagIdx = Number(pickedTagIdxStr || 0);
-      this.recentTagPairIdx.push(String(pickedTagIdx));
-      if (this.recentTagPairIdx.length > 6) this.recentTagPairIdx.shift();
-      const tagPair = TAG_PAIR_POOL[pickedTagIdx] || TAG_PAIR_POOL[0];
-
-      const { bannedOpeners, bannedWords } = extractRecentOpenersAndCliches(
-        recentReplies,
-        varietyLevel === "high" ? 5 : 3
-      );
 
       const lines = [
-        "[今回の返答バリエーション指示（この指示自体には触れず自然に反映）]",
+        "[今回の返答・設定指示（この指示自体には触れず自然に反映）]",
         `- 現在の位置・距離：${earLabel}${isZeroDistance ? "（ゼロ距離・超密着ささやき中）" : ""}`,
       ];
 
-      const sceneObj = SCENE_PRESETS[this.activeResolvedScene];
-      if (sceneObj && sceneObj.hint) {
-        lines.push(`- 今夜の場面（${sceneObj.label}）：${sceneObj.hint}`);
+      if (cleanCustomScene) {
+        lines.push(`- 現在のシチュエーション（最優先・既定の添い寝設定を上書き）：${cleanCustomScene}`);
+      } else {
+        const sceneObj = SCENE_PRESETS[this.activeResolvedScene];
+        if (sceneObj && sceneObj.hint) {
+          lines.push(`- 今夜の場面（${sceneObj.label}）：${sceneObj.hint}`);
+        }
       }
 
-      if (angle) {
-        lines.push(`- 今回の切り口（${angle.label}）：${angle.instruction}`);
+      if (cleanCustomPersona) {
+        lines.push(`- キャラクターの性格・口調（最優先で上書き）：${cleanCustomPersona}`);
       }
 
-      lines.push(`- 今回のおすすめ音声タグ（最大1〜2個）：${tagPair.join(" ")}`);
+      if (varietyLevel !== "off") {
+        const angle = pickNonRepeating(ANGLE_POOL, this.recentAngleIds, 3, this.rng);
+        if (angle) {
+          this.recentAngleIds.push(angle.id);
+          if (this.recentAngleIds.length > 6) this.recentAngleIds.shift();
+          lines.push(`- 今回の切り口（${angle.label}）：${angle.instruction}`);
+        }
 
-      if (bannedOpeners.length > 0) {
-        lines.push(`- 直前と被る冒頭表現は今回禁止：「${bannedOpeners.join("」「")}」とは違う入り方にする。`);
-      }
-      if (bannedWords.length > 0) {
-        lines.push(`- 直近で頻出した語彙を今回避ける：「${bannedWords.join("」「")}」は別の自然な言い回しに変える。`);
-      }
+        const tagIndices = TAG_PAIR_POOL.map((_, i) => String(i));
+        const pickedTagIdxStr = pickNonRepeating(tagIndices, this.recentTagPairIdx, 3, this.rng);
+        const pickedTagIdx = Number(pickedTagIdxStr || 0);
+        this.recentTagPairIdx.push(String(pickedTagIdx));
+        if (this.recentTagPairIdx.length > 6) this.recentTagPairIdx.shift();
+        const tagPair = TAG_PAIR_POOL[pickedTagIdx] || TAG_PAIR_POOL[0];
+        lines.push(`- 今回のおすすめ音声タグ（最大1〜2個）：${tagPair.join(" ")}`);
 
-      if (varietyLevel === "high") {
-        lines.push("- 語尾・文の長さ・呼吸の置き方を前回から少し変え、毎回新鮮な生きた返答にする。");
+        const { bannedOpeners, bannedWords } = extractRecentOpenersAndCliches(
+          recentReplies,
+          varietyLevel === "high" ? 5 : 3
+        );
+        if (bannedOpeners.length > 0) {
+          lines.push(`- 直前と被る冒頭表現は今回禁止：「${bannedOpeners.join("」「")}」とは違う入り方にする。`);
+        }
+        if (bannedWords.length > 0) {
+          lines.push(`- 直近で頻出した語彙を今回避ける：「${bannedWords.join("」「")}」は別の自然な言い回しに変える。`);
+        }
+        if (varietyLevel === "high") {
+          lines.push("- 語尾・文の長さ・呼吸の置き方を前回から少し変え、毎回新鮮な生きた返答にする。");
+        }
       }
 
       return lines.join("\n");
     }
+  }
+
+  /**
+   * Build call-start prompt & first_message override when the user enters a custom
+   * situation and/or custom character personality. Always preserves the close-ear
+   * whisper foundation while overriding default co-sleeping / character traits.
+   */
+  function buildCallStartOverride({
+    customScene = "",
+    customPersona = "",
+    baseToneDirective = "",
+  } = {}) {
+    const scene = String(customScene || "").trim();
+    const persona = String(customPersona || "").trim();
+    if (!scene && !persona) {
+      return { active: false, systemPrompt: "", firstMessage: "", contextDirective: "" };
+    }
+
+    const promptParts = [
+      "あなたは日本語の耳元ささやき音声パートナーです。",
+      "【絶対前提：耳元ささやき】どのようなシチュエーション・性格であっても、常に相手の耳元1〜5cmの至近距離で静かにささやく声量と柔らかい息遣いを保ち、急に大声を出さないこと。ElevenLabs の音声タグ（[whispers], [softly], [exhales], [sighs], [chuckles] 等）を1ターン1〜2個まで自然に混ぜ、オウム返しや定型締め言葉を禁止して自然な会話の流れを保つこと。",
+    ];
+    if (scene) {
+      promptParts.push(
+        `【最優先シチュエーション（既定の添い寝・就寝設定は完全に上書き）】\n${scene}\nこの場面にふさわしい空気感・理由で耳元から静かに語りかけること（場面に合わない布団・就寝表現は出さない）。`
+      );
+    }
+    if (persona) {
+      promptParts.push(
+        `【最優先キャラクター性格・口調（既定の性格設定は完全に上書き）】\n${persona}\nこの性格・口調・距離感を一貫して自然に演じること。`
+      );
+    }
+    if (baseToneDirective) {
+      promptParts.push(baseToneDirective);
+    }
+
+    const firstMessage = scene
+      ? "[whispers] ……ねえ、聞こえてる？ ……すぐそばにいるから、このまま静かに話そ……"
+      : "[whispers] ……ん、来てくれたんだ。……すぐ耳元で話してるから、ゆっくりでいいよ……";
+
+    const ctxLines = [
+      "[通話開始時の設定上書き（この指示自体には返答せず、直後から完全にこの設定で振る舞う）]",
+      "- 前提：常に耳元1〜5cmの静かなささやき声・息遣いを維持する。",
+    ];
+    if (scene) {
+      ctxLines.push(`- 最優先シチュエーション（既定の添い寝設定を上書き）：${scene}`);
+    }
+    if (persona) {
+      ctxLines.push(`- 最優先キャラクター性格・口調（既定の性格を上書き）：${persona}`);
+    }
+
+    return {
+      active: true,
+      systemPrompt: promptParts.join("\n\n"),
+      firstMessage,
+      contextDirective: ctxLines.join("\n"),
+    };
   }
 
   /**
@@ -320,6 +388,7 @@
     extractRecentOpenersAndCliches,
     resolveSceneKey,
     ReplyVarietyDirector,
+    buildCallStartOverride,
     pickSmartClip,
     computeSubtlePlaybackRate,
   };

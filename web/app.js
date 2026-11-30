@@ -134,6 +134,10 @@
   const customToneInput = document.getElementById("customToneInput");
   const applyToneBtn = document.getElementById("applyToneBtn");
   const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
+  const customSceneInput = document.getElementById("customSceneInput");
+  const customPersonaInput = document.getElementById("customPersonaInput");
+  const customSetupBadge = document.getElementById("customSetupBadge");
+  const quickFillChips = Array.from(document.querySelectorAll(".quick-fill-chip"));
   const scenePresetSelect = document.getElementById("scenePresetSelect");
   const replyVarietySelect = document.getElementById("replyVarietySelect");
   const clipVarietyToggle = document.getElementById("clipVarietyToggle");
@@ -228,6 +232,8 @@
     toneTempo: 40,
     toneWarmth: 60,
     customToneNote: "",
+    customScene: "",
+    customPersona: "",
     toneForcePerMsg: true,
     scenePreset: "none",
     replyVariety: "high",
@@ -869,11 +875,15 @@
   }
 
   function sendTurnVarietyUpdate() {
-    if (!varietyDirector || state.replyVariety === "off") return;
+    if (!varietyDirector) return;
+    const hasCustom = Boolean((state.customScene || "").trim() || (state.customPersona || "").trim());
+    if (state.replyVariety === "off" && !hasCustom) return;
     if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
     const directive = varietyDirector.buildTurnDirective({
       varietyLevel: state.replyVariety,
       sceneKey: state.scenePreset,
+      customScene: state.customScene,
+      customPersona: state.customPersona,
       earLabel: getCurrentEarLabel(),
       isZeroDistance: isZeroDistanceActive(),
       recentReplies: recentAgentReplies,
@@ -3514,15 +3524,30 @@
             state.replyVariety === "high" ? Math.min(state.ttsStability, 0.36) : state.ttsStability;
         }
         if (Object.keys(ttsOverride).length > 0) configOverride.tts = ttsOverride;
+        const customOverride = ReplyVarietyLib
+          ? ReplyVarietyLib.buildCallStartOverride({
+              customScene: state.customScene,
+              customPersona: state.customPersona,
+              baseToneDirective: buildConversationToneDirective(),
+            })
+          : { active: false };
+
         if (state.promptOverrideEnabled) {
-          const directive =
-            buildConversationToneDirective() ||
-            "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs] 等）を場面に応じて使い、自然な流れで話してください。";
-          configOverride.agent = {
-            prompt: {
-              prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
-            },
-          };
+          if (customOverride.active) {
+            configOverride.agent = {
+              prompt: { prompt: customOverride.systemPrompt },
+              first_message: customOverride.firstMessage,
+            };
+          } else {
+            const directive =
+              buildConversationToneDirective() ||
+              "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs] 等）を場面に応じて使い、自然な流れで話してください。";
+            configOverride.agent = {
+              prompt: {
+                prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
+              },
+            };
+          }
         }
         if (Object.keys(configOverride).length > 0) {
           ws.send(
@@ -3542,6 +3567,9 @@
         startAirBridge();
         startSilenceKeepalive();
         pushLiveToneContext(true);
+        if (customOverride.active && customOverride.contextDirective) {
+          ws.send(JSON.stringify({ type: "contextual_update", text: customOverride.contextDirective }));
+        }
         scheduleNextAutoStreamTurn();
 
         if (!state.stereoSafeMode) {
@@ -4365,6 +4393,56 @@
       applySpatialToAudio();
     });
   }
+
+  // Free-text Custom Situation & Persona Override (auto-overrides defaults when filled)
+  function updateCustomSetupBadge() {
+    if (!customSetupBadge) return;
+    const hasScene = Boolean((state.customScene || "").trim());
+    const hasPersona = Boolean((state.customPersona || "").trim());
+    if (hasScene && hasPersona) customSetupBadge.textContent = "上書き中（場面・性格）";
+    else if (hasScene) customSetupBadge.textContent = "上書き中（場面）";
+    else if (hasPersona) customSetupBadge.textContent = "上書き中（性格）";
+    else customSetupBadge.textContent = "既定";
+  }
+
+  if (customSceneInput) {
+    state.customScene = localStorage.getItem("binaural_custom_scene_v1") || "";
+    customSceneInput.value = state.customScene;
+    customSceneInput.addEventListener("input", () => {
+      state.customScene = customSceneInput.value.trim();
+      localStorage.setItem("binaural_custom_scene_v1", state.customScene);
+      updateCustomSetupBadge();
+    });
+  }
+
+  if (customPersonaInput) {
+    state.customPersona = localStorage.getItem("binaural_custom_persona_v1") || "";
+    customPersonaInput.value = state.customPersona;
+    customPersonaInput.addEventListener("input", () => {
+      state.customPersona = customPersonaInput.value.trim();
+      localStorage.setItem("binaural_custom_persona_v1", state.customPersona);
+      updateCustomSetupBadge();
+    });
+  }
+
+  quickFillChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const target = chip.dataset.fillTarget;
+      const val = chip.dataset.fillVal || "";
+      if (target === "scene" && customSceneInput) {
+        customSceneInput.value = val;
+        state.customScene = val;
+        localStorage.setItem("binaural_custom_scene_v1", val);
+      } else if (target === "persona" && customPersonaInput) {
+        customPersonaInput.value = val;
+        state.customPersona = val;
+        localStorage.setItem("binaural_custom_persona_v1", val);
+      }
+      updateCustomSetupBadge();
+    });
+  });
+
+  updateCustomSetupBadge();
 
   // Reply Variety (Plans A + B + C + D) UI bindings & persistence
   if (scenePresetSelect) {

@@ -60,3 +60,30 @@ test('pickSmartClip avoids recently played clips and computeSubtlePlaybackRate s
   }
   assert.equal(Variety.computeSubtlePlaybackRate(false), 1.0);
 });
+
+test('buildCallStartOverride and buildTurnDirective prioritize custom free-text scene & persona over default bedtime presets', () => {
+  const empty = Variety.buildCallStartOverride({ customScene: '   ', customPersona: '' });
+  assert.equal(empty.active, false);
+
+  const over = Variety.buildCallStartOverride({
+    customScene: '静かな図書館の隣席で内緒話',
+    customPersona: '少し意地悪な小悪魔系',
+  });
+  assert.equal(over.active, true);
+  assert.ok(over.systemPrompt.includes('耳元1〜5cm'));
+  assert.ok(over.systemPrompt.includes('静かな図書館の隣席で内緒話'));
+  assert.ok(over.systemPrompt.includes('少し意地悪な小悪魔系'));
+  assert.ok(!over.firstMessage.includes('布団'), 'custom scene first_message must not hardcode bedtime futon');
+
+  const dir = new Variety.ReplyVarietyDirector();
+  const turn = dir.buildTurnDirective({
+    varietyLevel: 'off',
+    sceneKey: 'cozy_blanket',
+    customScene: '静かな図書館の隣席で内緒話',
+    customPersona: '少し意地悪な小悪魔系',
+    earLabel: '左耳のすぐそば',
+  });
+  assert.ok(turn.includes('静かな図書館の隣席で内緒話'));
+  assert.ok(turn.includes('少し意地悪な小悪魔系'));
+  assert.ok(!turn.includes('毛布の中で添い寝'), 'customScene should override scenePreset');
+});
