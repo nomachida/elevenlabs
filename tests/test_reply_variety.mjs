@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+
+const require = createRequire(import.meta.url);
+const Variety = require('../web/reply_variety.js');
+
+test('extractRecentOpenersAndCliches captures recent openings and repeated Japanese clichés', () => {
+  const res = Variety.extractRecentOpenersAndCliches([
+    '[whispers] すぅ……大丈夫だよ、肩の力抜いてね。',
+    '[softly] ん……おつかれさま。大丈夫、ゆっくり休もう。',
+    '[exhales] ふぅ……そのまま目を閉じて、肩の力抜いていいよ。',
+  ]);
+
+  assert.ok(res.bannedOpeners.length >= 2, 'should extract recent openers');
+  assert.ok(res.bannedWords.includes('大丈夫'), 'should detect repeated cliché 大丈夫');
+  assert.ok(res.bannedWords.includes('肩の力'), 'should detect repeated cliché 肩の力');
+});
+
+test('ReplyVarietyDirector rotates non-repeating angles, resolves random scene, and embeds ear & ban guidance', () => {
+  let seed = 1;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const dir = new Variety.ReplyVarietyDirector(rng);
+  const resolved = dir.setScene('random');
+  assert.ok(Variety.CONCRETE_SCENE_KEYS.includes(resolved), `random scene resolved cleanly: ${resolved}`);
+
+  const d1 = dir.buildTurnDirective({
+    varietyLevel: 'high',
+    sceneKey: 'rainy_2am',
+    earLabel: '左耳のすぐそば',
+    isZeroDistance: true,
+    recentReplies: ['[whispers] 大丈夫、肩の力抜いてゆっくりしてね'],
+  });
+  const d2 = dir.buildTurnDirective({
+    varietyLevel: 'high',
+    sceneKey: 'rainy_2am',
+    earLabel: '右耳のすぐそば',
+    isZeroDistance: false,
+    recentReplies: ['[whispers] 大丈夫、肩の力抜いてゆっくりしてね'],
+  });
+
+  assert.ok(d1.includes('雨の深夜2時'));
+  assert.ok(d1.includes('ゼロ距離・超密着ささやき中'));
+  assert.ok(d1.includes('大丈夫'));
+  assert.notEqual(dir.recentAngleIds[0], dir.recentAngleIds[1], 'consecutive turns should not repeat same angle');
+  assert.equal(dir.buildTurnDirective({ varietyLevel: 'off' }), '');
+});
+
+test('pickSmartClip avoids recently played clips and computeSubtlePlaybackRate stays within natural bounds', () => {
+  const clips = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  const picked = Variety.pickSmartClip(clips, ['a', 'b', 'c'], 3);
+  assert.equal(picked.id, 'd', 'should avoid last 3 recently played clips');
+
+  for (let i = 0; i < 20; i++) {
+    const rate = Variety.computeSubtlePlaybackRate(true, 0.022);
+    assert.ok(rate >= 0.978 && rate <= 1.022, `rate out of safe range: ${rate}`);
+  }
+  assert.equal(Variety.computeSubtlePlaybackRate(false), 1.0);
+});

@@ -19,6 +19,10 @@
   const RoutinesLib = window.YoruNeWebRoutines;
   const SpatialVisualLib = window.YoruNeSpatialVisual;
   const AvatarStoreLib = window.YoruNeAvatarStore;
+  const ReplyVarietyLib = window.YoruNeReplyVariety;
+  const varietyDirector = ReplyVarietyLib ? new ReplyVarietyLib.ReplyVarietyDirector() : null;
+  let recentAgentReplies = [];
+  let recentPlayedClipIds = [];
 
   // --- DOM Elements ---
   // Lock & Global
@@ -130,6 +134,11 @@
   const customToneInput = document.getElementById("customToneInput");
   const applyToneBtn = document.getElementById("applyToneBtn");
   const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
+  const scenePresetSelect = document.getElementById("scenePresetSelect");
+  const replyVarietySelect = document.getElementById("replyVarietySelect");
+  const clipVarietyToggle = document.getElementById("clipVarietyToggle");
+  const refreshConversationBtn = document.getElementById("refreshConversationBtn");
+  const chatRefreshBtn = document.getElementById("chatRefreshBtn");
 
   const captureSummaryBadge = document.getElementById("captureSummaryBadge");
   const captureAiOnlyToggle = document.getElementById("captureAiOnlyToggle");
@@ -220,6 +229,9 @@
     toneWarmth: 60,
     customToneNote: "",
     toneForcePerMsg: true,
+    scenePreset: "none",
+    replyVariety: "high",
+    clipVarietyEnabled: true,
     ttsOverrideEnabled: false,
     promptOverrideEnabled: false,
     ttsSpeed: 0.94,
@@ -847,6 +859,45 @@
     };
     if (immediate) sendNow();
     else toneSyncTimer = setTimeout(sendNow, 350);
+  }
+
+  function getCurrentEarLabel() {
+    if (SpatialVisualLib && SpatialVisualLib.describeSoftPosition) {
+      return SpatialVisualLib.describeSoftPosition(state.x, state.z);
+    }
+    return state.mode === "left" ? "左耳のすぐそば" : state.mode === "right" ? "右耳のすぐそば" : "耳元";
+  }
+
+  function sendTurnVarietyUpdate() {
+    if (!varietyDirector || state.replyVariety === "off") return;
+    if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const directive = varietyDirector.buildTurnDirective({
+      varietyLevel: state.replyVariety,
+      sceneKey: state.scenePreset,
+      earLabel: getCurrentEarLabel(),
+      isZeroDistance: isZeroDistanceActive(),
+      recentReplies: recentAgentReplies,
+    });
+    if (directive) {
+      ws.send(JSON.stringify({ type: "contextual_update", text: directive }));
+    }
+  }
+
+  function refreshConversationContext() {
+    recentAgentReplies = [];
+    let resolvedLabel = "";
+    if (varietyDirector) {
+      const resolved = varietyDirector.resetSession(state.scenePreset);
+      const sceneObj = ReplyVarietyLib && ReplyVarietyLib.SCENE_PRESETS[resolved];
+      if (sceneObj && resolved !== "none") resolvedLabel = `（場面: ${sceneObj.label}）`;
+    }
+    if (state.connected && !routineState.active) {
+      appendCaption("agent", `[リフレッシュ] 会話文脈を新しくしました${resolvedLabel}`, { isSystem: true });
+      disconnectCall(false);
+      setTimeout(() => startCall(), 260);
+    } else {
+      appendCaption("agent", `[リフレッシュ] 次の通話から新しい文脈で開始します${resolvedLabel}`, { isSystem: true });
+    }
   }
 
   // --- AES-256-GCM Encrypted Config & Passcode Lock (v3 with rika_v1) ---
@@ -2473,6 +2524,13 @@
 
     const src = ctx.createBufferSource();
     src.buffer = clip.buffer;
+    if (ReplyVarietyLib && state.clipVarietyEnabled) {
+      src.playbackRate.value = ReplyVarietyLib.computeSubtlePlaybackRate(true, 0.022);
+    }
+    if (clip.id) {
+      recentPlayedClipIds.push(clip.id);
+      if (recentPlayedClipIds.length > 8) recentPlayedClipIds.shift();
+    }
 
     const clipGain = ctx.createGain();
     const now = ctx.currentTime;
@@ -2555,7 +2613,9 @@
         const anyCat = DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
         if (anyCat) {
           const list = fixedClipsByCategory[anyCat];
-          const clip = list[Math.floor(Math.random() * list.length)];
+          const clip = ReplyVarietyLib && state.clipVarietyEnabled
+            ? ReplyVarietyLib.pickSmartClip(list, recentPlayedClipIds, 3)
+            : list[Math.floor(Math.random() * list.length)];
           playFixedClip(clip, anyCat, { x: spot.x, z: spot.z }).catch((err) => {
             showError(`固定クリップ再生エラー: ${err.message || err}`);
           });
@@ -3104,6 +3164,7 @@
       state.targetZ = optionalPos.z;
     }
     clearAutoStreamTimer();
+    sendTurnVarietyUpdate();
     awaitingTurnResponse = true;
     recordUserTurnUsage(cueText, true);
     ws.send(JSON.stringify({ type: "user_message", text: cueText }));
@@ -3449,7 +3510,8 @@
         if (overrideVoiceId) ttsOverride.voice_id = overrideVoiceId;
         if (state.ttsOverrideEnabled) {
           ttsOverride.speed = state.ttsSpeed;
-          ttsOverride.stability = state.ttsStability;
+          ttsOverride.stability =
+            state.replyVariety === "high" ? Math.min(state.ttsStability, 0.36) : state.ttsStability;
         }
         if (Object.keys(ttsOverride).length > 0) configOverride.tts = ttsOverride;
         if (state.promptOverrideEnabled) {
@@ -3523,6 +3585,10 @@
         } else if (type === "agent_response" && msg.agent_response_event) {
           awaitingTurnResponse = false;
           const agentText = msg.agent_response_event.agent_response;
+          if (agentText) {
+            recentAgentReplies.push(agentText);
+            if (recentAgentReplies.length > 8) recentAgentReplies.shift();
+          }
           appendCaption("agent", agentText);
           attachTextToCapture(agentText);
           recordAgentTurnUsage(agentText);
@@ -3951,7 +4017,9 @@
 
       const fixedList = fixedClipsByCategory[kind] || [];
       if (state.preferFixedClips && fixedList.length > 0) {
-        const clip = fixedList[Math.floor(Math.random() * fixedList.length)];
+        const clip = ReplyVarietyLib && state.clipVarietyEnabled
+          ? ReplyVarietyLib.pickSmartClip(fixedList, recentPlayedClipIds, 3)
+          : fixedList[Math.floor(Math.random() * fixedList.length)];
         playFixedClip(clip, kind).catch((err) => showError(`固定クリップ再生エラー: ${err.message || err}`));
         closeSheet(asmrSheet);
         return;
@@ -4015,6 +4083,7 @@
     }
 
     stopFixedClip(0.16);
+    sendTurnVarietyUpdate();
     awaitingTurnResponse = true;
     const inlinePrefix = state.toneForcePerMsg ? buildShortInlineTonePrefix() : "";
     const wireText = inlinePrefix ? `${inlinePrefix}${text}` : text;
@@ -4294,6 +4363,59 @@
       state.zeroDistanceForce = zeroDistanceToggle.checked;
       localStorage.setItem("binaural_zero_dist_v1", state.zeroDistanceForce ? "1" : "0");
       applySpatialToAudio();
+    });
+  }
+
+  // Reply Variety (Plans A + B + C + D) UI bindings & persistence
+  if (scenePresetSelect) {
+    const savedScene = localStorage.getItem("binaural_scene_preset_v1") || "none";
+    state.scenePreset = savedScene;
+    scenePresetSelect.value = savedScene;
+    if (varietyDirector) varietyDirector.setScene(savedScene);
+    scenePresetSelect.addEventListener("change", () => {
+      state.scenePreset = scenePresetSelect.value;
+      localStorage.setItem("binaural_scene_preset_v1", state.scenePreset);
+      if (varietyDirector) {
+        const resolved = varietyDirector.setScene(state.scenePreset);
+        if (state.connected) sendTurnVarietyUpdate();
+        const sceneObj = ReplyVarietyLib && ReplyVarietyLib.SCENE_PRESETS[resolved];
+        if (sceneObj && resolved !== "none") {
+          appendCaption("agent", `[場面切替] ${sceneObj.label}`, { isSystem: true });
+        }
+      }
+    });
+  }
+
+  if (replyVarietySelect) {
+    const savedVariety = localStorage.getItem("binaural_reply_variety_v1") || "high";
+    state.replyVariety = savedVariety;
+    replyVarietySelect.value = savedVariety;
+    replyVarietySelect.addEventListener("change", () => {
+      state.replyVariety = replyVarietySelect.value;
+      localStorage.setItem("binaural_reply_variety_v1", state.replyVariety);
+    });
+  }
+
+  if (clipVarietyToggle) {
+    const savedClipVar = localStorage.getItem("binaural_clip_variety_v1");
+    state.clipVarietyEnabled = savedClipVar === null ? true : savedClipVar === "1";
+    clipVarietyToggle.checked = state.clipVarietyEnabled;
+    clipVarietyToggle.addEventListener("change", () => {
+      state.clipVarietyEnabled = clipVarietyToggle.checked;
+      localStorage.setItem("binaural_clip_variety_v1", state.clipVarietyEnabled ? "1" : "0");
+    });
+  }
+
+  if (refreshConversationBtn) {
+    refreshConversationBtn.addEventListener("click", () => {
+      closeSheet(settingsSheet);
+      refreshConversationContext();
+    });
+  }
+
+  if (chatRefreshBtn) {
+    chatRefreshBtn.addEventListener("click", () => {
+      refreshConversationContext();
     });
   }
 

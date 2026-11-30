@@ -242,7 +242,10 @@
     <section id="inCallChatPanel" class="incall-chat-panel glass-panel hidden" aria-label="通話中チャット">
       <div class="incall-chat-head">
         <span>✦ 通話チャット（AI吹き出しの ☆ で即 0cr 保存）</span>
-        <button id="closeInCallChatBtn" class="mini-x-btn" type="button" aria-label="チャットを閉じる">✕</button>
+        <div class="voice-head-tools">
+          <button id="chatRefreshBtn" class="tiny-icon-btn" type="button" title="会話履歴をリフレッシュ（マンネリ解除）" aria-label="会話リフレッシュ">↻</button>
+          <button id="closeInCallChatBtn" class="mini-x-btn" type="button" aria-label="チャットを閉じる">✕</button>
+        </div>
       </div>
       <div id="captionBox" class="incall-chat-log" aria-live="polite">
         <div class="chat-hint">通話中・ルーティン中も開いたまま会話できます。</div>
@@ -485,6 +488,33 @@
             <span>強反映（Audio Tags と自然な会話ルールを送信ごと適用）</span>
             <input id="toneForcePerMsgToggle" class="dream-switch" type="checkbox" checked />
           </label>
+          <div class="field">
+            <label for="scenePresetSelect">今夜のシチュエーション（場面設定）</label>
+            <select id="scenePresetSelect">
+              <option value="none" selected>指定なし（フリートーク）</option>
+              <option value="rainy_2am">雨の深夜2時</option>
+              <option value="after_work">残業帰りの脱力</option>
+              <option value="sleepless_3am">眠れない午前3時の雑談</option>
+              <option value="cozy_blanket">毛布の中で添い寝</option>
+              <option value="dawn_doze">朝方のうとうと・二度寝</option>
+              <option value="random">🎲 おまかせランダム</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="replyVarietySelect">返事のバリエーション（直近NG＋切り口・タグ抽選）</label>
+            <select id="replyVarietySelect">
+              <option value="high" selected>高め（おすすめ・毎回切り口＆NG更新）</option>
+              <option value="normal">標準（自然な範囲で変化）</option>
+              <option value="off">OFF</option>
+            </select>
+          </div>
+          <label class="toggle-row">
+            <span>0cr固定クリップの微細ゆらぎ（±2%速度・連続回避）</span>
+            <input id="clipVarietyToggle" class="dream-switch" type="checkbox" checked />
+          </label>
+          <div class="sheet-btn-row">
+            <button id="refreshConversationBtn" class="secondary-glass-btn" type="button">↻ 会話履歴をリフレッシュ（マンネリ解除）</button>
+          </div>
         </div>
 
         <!-- 3. AI-Only Turn Take Capture & YoruNe Export -->
@@ -654,11 +684,12 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=24"></script>
-  <script src="./spatial_visual.js?v=24"></script>
-  <script src="./asmr_director.js?v=24"></script>
-  <script src="./clip_recorder.js?v=24"></script>
-  <script src="./routines.js?v=24"></script>
-  <script src="./app.js?v=24"></script>
+  <script src="./avatar_store.js?v=25"></script>
+  <script src="./spatial_visual.js?v=25"></script>
+  <script src="./asmr_director.js?v=25"></script>
+  <script src="./clip_recorder.js?v=25"></script>
+  <script src="./routines.js?v=25"></script>
+  <script src="./reply_variety.js?v=25"></script>
+  <script src="./app.js?v=25"></script>
 </body>
 </html>
