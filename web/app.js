@@ -56,6 +56,10 @@
   const profileRoutineMeta = document.getElementById("profileRoutineMeta");
   const profileClipsPickerBtn = document.getElementById("profileClipsPickerBtn");
   const profileClipsStatus = document.getElementById("profileClipsStatus");
+  const profileVoiceClipSelect = document.getElementById("profileVoiceClipSelect");
+  const profileVoiceRandomBtn = document.getElementById("profileVoiceRandomBtn");
+  const profileVoiceRandomOnceBtn = document.getElementById("profileVoiceRandomOnceBtn");
+  const voiceRandomStatusBadge = document.getElementById("voiceRandomStatusBadge");
   const profileUsageRow = document.getElementById("profileUsageRow");
   const profileUsageLine = document.getElementById("profileUsageLine");
   const testAudioBtn = document.getElementById("testAudioBtn");
@@ -2193,6 +2197,7 @@
   function renderCapturedTakesUi() {
     if (!capturedTakesList) return;
     updateCaptureSelectionSummary();
+    syncVoiceClipFilterOptions();
 
     if (capturedTakes.length === 0) {
       capturedTakesList.innerHTML =
@@ -2581,6 +2586,8 @@
 
       if (routineState.active) {
         scheduleNextRoutineClipTurn();
+      } else if (voiceRandomLoop.active) {
+        scheduleNextVoiceRandomTurn();
       } else if (state.fixedLoopRunning) {
         scheduleNextFixedLoopTurn();
       } else if (state.connected && state.autoStreamEnabled) {
@@ -2683,6 +2690,135 @@
         showError(`固定クリップ再生エラー: ${err.message || err}`);
       });
     }
+  }
+
+  // --- Per-Voice Saved Clips Random Playback (0cr) ---
+  const voiceRandomLoop = {
+    active: false,
+    voiceKey: "__all__",
+    voiceLabel: "全ボイス",
+    timer: null,
+    recentIds: [],
+  };
+
+  function clearVoiceRandomTimer() {
+    if (voiceRandomLoop.timer) {
+      clearTimeout(voiceRandomLoop.timer);
+      voiceRandomLoop.timer = null;
+    }
+  }
+
+  function syncVoiceClipFilterOptions() {
+    if (!profileVoiceClipSelect || !ReplyVarietyLib) return;
+    const prev = profileVoiceClipSelect.value || "__all__";
+    const groups = ReplyVarietyLib.groupSavedClipsByVoice(capturedTakes, (k) => getVoiceDisplayMeta(k).label);
+    const totalSaved = groups.reduce((acc, g) => acc + g.count, 0);
+
+    profileVoiceClipSelect.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "__all__";
+    allOpt.textContent = `全ボイス（保存済 ${totalSaved}本）`;
+    profileVoiceClipSelect.appendChild(allOpt);
+
+    for (const g of groups) {
+      const opt = document.createElement("option");
+      opt.value = g.key;
+      opt.textContent = `${g.label}（${g.count}本）`;
+      profileVoiceClipSelect.appendChild(opt);
+    }
+
+    if (Array.from(profileVoiceClipSelect.options).some((o) => o.value === prev)) {
+      profileVoiceClipSelect.value = prev;
+    } else {
+      profileVoiceClipSelect.value = "__all__";
+    }
+  }
+
+  function updateVoiceRandomUi() {
+    if (profileVoiceRandomBtn) {
+      profileVoiceRandomBtn.textContent = voiceRandomLoop.active ? "■ 停止" : "▶ ランダム";
+    }
+    if (voiceRandomStatusBadge) {
+      voiceRandomStatusBadge.textContent = voiceRandomLoop.active
+        ? `再生中: ${voiceRandomLoop.voiceLabel}`
+        : "待機中";
+    }
+  }
+
+  function stopVoiceRandomLoop() {
+    voiceRandomLoop.active = false;
+    clearVoiceRandomTimer();
+    updateVoiceRandomUi();
+  }
+
+  function pickAndPlayVoiceRandomClip(voiceKey, { keepLooping = false } = {}) {
+    if (!ReplyVarietyLib) return false;
+    const pool = ReplyVarietyLib.filterClipsByVoiceKey(capturedTakes, voiceKey);
+    if (pool.length === 0) {
+      showError("このボイスの保存済み（★）クリップがまだありません。");
+      if (keepLooping) stopVoiceRandomLoop();
+      return false;
+    }
+    const chosen = ReplyVarietyLib.pickSmartClip(pool, voiceRandomLoop.recentIds, 3);
+    if (!chosen) return false;
+    voiceRandomLoop.recentIds.push(chosen.id);
+    if (voiceRandomLoop.recentIds.length > 8) voiceRandomLoop.recentIds.shift();
+
+    const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
+    earSpotIdx += 1;
+    const clipObj = {
+      id: chosen.id,
+      title: RecorderLib.buildClipTitleFromText(chosen.text, chosen.category, 1),
+      wavBuffer: chosen.wavBuffer,
+      buffer: null,
+    };
+    const vLabel = chosen.voiceName || getVoiceDisplayMeta(chosen.voicePreset).label || "保存ボイス";
+    playFixedClip(clipObj, chosen.category, { x: spot.x, z: spot.z })
+      .then(() => {
+        if (voiceRandomLoop.active) {
+          updateContextBadgeUi(`🎲 ${vLabel}: ${clipObj.title}`);
+        }
+      })
+      .catch((err) => showError(`ランダム再生エラー: ${err.message || err}`));
+    return true;
+  }
+
+  function scheduleNextVoiceRandomTurn() {
+    clearVoiceRandomTimer();
+    if (!voiceRandomLoop.active) return;
+    const delayMs = Math.max(900, getAutoDelayMs() * 0.55);
+    voiceRandomLoop.timer = setTimeout(() => {
+      voiceRandomLoop.timer = null;
+      if (!voiceRandomLoop.active || activeFixedClipSource) return;
+      pickAndPlayVoiceRandomClip(voiceRandomLoop.voiceKey, { keepLooping: true });
+    }, delayMs);
+  }
+
+  function startVoiceRandomLoop(voiceKey) {
+    const pool = ReplyVarietyLib ? ReplyVarietyLib.filterClipsByVoiceKey(capturedTakes, voiceKey) : [];
+    if (pool.length === 0) {
+      showError("選択したボイスの保存済み（★）クリップがありません。先に通話で ★ 保存してください。");
+      return;
+    }
+    showError("");
+    stopAllSessions(false);
+
+    const optEl = profileVoiceClipSelect ? profileVoiceClipSelect.selectedOptions[0] : null;
+    voiceRandomLoop.active = true;
+    voiceRandomLoop.voiceKey = voiceKey || "__all__";
+    voiceRandomLoop.voiceLabel =
+      voiceKey === "__all__"
+        ? "全ボイス"
+        : (pool[0].voiceName || getVoiceDisplayMeta(voiceKey).label || (optEl ? optEl.textContent : voiceKey));
+    voiceRandomLoop.recentIds = [];
+
+    showScreen("call");
+    setCallUiState("active");
+    ensureAudioContext().resume();
+    requestWakeLock();
+    setStatus("connected", `ランダム再生中 (${voiceRandomLoop.voiceLabel} · 0cr)`);
+    updateVoiceRandomUi();
+    pickAndPlayVoiceRandomClip(voiceRandomLoop.voiceKey, { keepLooping: true });
   }
 
   function stopFixedLoopMode() {
@@ -3744,6 +3880,7 @@
 
   function stopAllSessions(markEnded = false) {
     stopRoutineState();
+    stopVoiceRandomLoop();
     stopFixedLoopMode();
     stopBinauralTest();
     disconnectCall(markEnded);
@@ -4471,7 +4608,7 @@
       localStorage.setItem("binaural_free_mode_v1", state.freeMode ? "1" : "0");
       if (state.freeMode) {
         clearAutoStreamTimer();
-        stopFixedLoop();
+        stopFixedLoopMode();
         stopAirBridge();
       } else if (state.connected && state.autoStreamEnabled) {
         startAirBridge();
@@ -4590,6 +4727,26 @@
   if (chatRefreshBtn) {
     chatRefreshBtn.addEventListener("click", () => {
       refreshConversationContext();
+    });
+  }
+
+  if (profileVoiceRandomBtn) {
+    profileVoiceRandomBtn.addEventListener("click", () => {
+      if (voiceRandomLoop.active) {
+        stopAllSessions(false);
+        return;
+      }
+      const key = profileVoiceClipSelect ? profileVoiceClipSelect.value : "__all__";
+      startVoiceRandomLoop(key);
+    });
+  }
+
+  if (profileVoiceRandomOnceBtn) {
+    profileVoiceRandomOnceBtn.addEventListener("click", () => {
+      const key = profileVoiceClipSelect ? profileVoiceClipSelect.value : "__all__";
+      showError("");
+      ensureAudioContext().resume();
+      pickAndPlayVoiceRandomClip(key, { keepLooping: false });
     });
   }
 

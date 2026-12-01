@@ -459,6 +459,35 @@
     return Number((1.0 + (rng() * 2 - 1) * j).toFixed(4));
   }
 
+  /**
+   * Group saved clips by voice profile (`voicePreset`) so users can play random clips
+   * per voice profile at 0 credits.
+   */
+  function groupSavedClipsByVoice(takes = [], labelResolver = null) {
+    const map = new Map();
+    for (const t of takes || []) {
+      if (!t || !t.saved || !t.wavBuffer) continue;
+      const key = String(t.voicePreset || "default");
+      const label =
+        (t.voiceName && String(t.voiceName).trim()) ||
+        (typeof labelResolver === "function" ? labelResolver(key) : "") ||
+        key;
+      if (!map.has(key)) {
+        map.set(key, { key, label, count: 0, clips: [] });
+      }
+      const entry = map.get(key);
+      entry.count += 1;
+      entry.clips.push(t);
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ja"));
+  }
+
+  function filterClipsByVoiceKey(takes = [], voiceKey = "__all__") {
+    const saved = (takes || []).filter((t) => t && t.saved && t.wavBuffer);
+    if (!voiceKey || voiceKey === "__all__") return saved;
+    return saved.filter((t) => String(t.voicePreset || "default") === String(voiceKey));
+  }
+
   return {
     SCENE_PRESETS,
     CONCRETE_SCENE_KEYS,
@@ -470,5 +499,7 @@
     buildCallStartOverride,
     pickSmartClip,
     computeSubtlePlaybackRate,
+    groupSavedClipsByVoice,
+    filterClipsByVoiceKey,
   };
 });

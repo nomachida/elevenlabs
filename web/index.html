@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
   <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=28" />
 </head>
 <body class="view-profile">
   <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
@@ -208,6 +208,21 @@
           </div>
           <span class="row-cta">MP3読込</span>
         </button>
+      </div>
+
+      <!-- Per-Voice Saved Clips Random Player (0cr) -->
+      <div class="group-row custom-setup-row">
+        <div class="group-row-head">
+          <span class="group-label">🎲 ボイス別 保存クリップ ランダム再生 (0cr)</span>
+          <span id="voiceRandomStatusBadge" class="tiny-badge">待機中</span>
+        </div>
+        <div class="voice-random-row">
+          <select id="profileVoiceClipSelect" class="clean-select" aria-label="ランダム再生するボイス">
+            <option value="__all__">全ボイス（保存済 0本）</option>
+          </select>
+          <button id="profileVoiceRandomBtn" class="mini-btn accent" type="button">▶ ランダム</button>
+          <button id="profileVoiceRandomOnceBtn" class="mini-btn" type="button" title="選択ボイスの保存クリップを1本だけランダム試聴">1本</button>
+        </div>
       </div>
 
       <!-- Last Usage & Tone Row -->
@@ -719,12 +734,12 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=27"></script>
-  <script src="./spatial_visual.js?v=27"></script>
-  <script src="./asmr_director.js?v=27"></script>
-  <script src="./clip_recorder.js?v=27"></script>
-  <script src="./routines.js?v=27"></script>
-  <script src="./reply_variety.js?v=27"></script>
-  <script src="./app.js?v=27"></script>
+  <script src="./avatar_store.js?v=28"></script>
+  <script src="./spatial_visual.js?v=28"></script>
+  <script src="./asmr_director.js?v=28"></script>
+  <script src="./clip_recorder.js?v=28"></script>
+  <script src="./routines.js?v=28"></script>
+  <script src="./reply_variety.js?v=28"></script>
+  <script src="./app.js?v=28"></script>
 </body>
 </html>

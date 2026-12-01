@@ -120,3 +120,26 @@ test('Free Mode strips co-sleeping presets completely and enforces userCallName 
   assert.ok(turn.includes('僕'));
   assert.ok(!turn.includes('毛布の中で添い寝'), 'Free Mode must ignore bedtime scenePreset');
 });
+
+test('groupSavedClipsByVoice and filterClipsByVoiceKey partition saved clips cleanly per voice profile', () => {
+  const buf = new ArrayBuffer(8);
+  const takes = [
+    { id: 't1', saved: true, wavBuffer: buf, voicePreset: 'account:v1', voiceName: 'akari_v3' },
+    { id: 't2', saved: true, wavBuffer: buf, voicePreset: 'account:v1', voiceName: 'akari_v3' },
+    { id: 't3', saved: true, wavBuffer: buf, voicePreset: 'rika_v1', voiceName: 'rika_v1' },
+    { id: 't4', saved: false, wavBuffer: buf, voicePreset: 'rika_v1', voiceName: 'rika_v1' },
+  ];
+
+  const groups = Variety.groupSavedClipsByVoice(takes);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].key, 'account:v1');
+  assert.equal(groups[0].label, 'akari_v3');
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[1].key, 'rika_v1');
+  assert.equal(groups[1].count, 1);
+
+  assert.equal(Variety.filterClipsByVoiceKey(takes, '__all__').length, 3);
+  assert.equal(Variety.filterClipsByVoiceKey(takes, 'account:v1').length, 2);
+  assert.equal(Variety.filterClipsByVoiceKey(takes, 'rika_v1').length, 1);
+  assert.equal(Variety.filterClipsByVoiceKey(takes, 'unknown').length, 0);
+});
