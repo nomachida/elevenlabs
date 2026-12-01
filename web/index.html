@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
   <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
-  <link rel="stylesheet" href="./styles.css?v=26" />
+  <link rel="stylesheet" href="./styles.css?v=27" />
 </head>
 <body class="view-profile">
   <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
@@ -155,13 +155,17 @@
         </select>
       </div>
 
-      <!-- Free-Text Situation & Persona Override (Close-Ear Whisper Foundation) -->
+      <!-- Free-Text Situation, Persona, Naming & Free Mode Override -->
       <div class="group-row custom-setup-row">
         <div class="group-row-head">
-          <span class="group-label">シチュエーション ＆ 性格（入力で自動上書き）</span>
+          <span class="group-label">シチュエーション・性格・呼称（入力で自動上書き）</span>
           <span id="customSetupBadge" class="tiny-badge">既定</span>
         </div>
         <div class="custom-setup-fields">
+          <label class="toggle-row free-mode-row">
+            <span>自由モード（添い寝設定・無返答時の自動音声を完全OFF）</span>
+            <input id="freeModeToggle" class="dream-switch" type="checkbox" />
+          </label>
           <input id="customSceneInput" class="clean-input" type="text" maxlength="160" placeholder="シチュエーション（例: 静かな図書館の隣席で内緒話）" autocomplete="off" />
           <div class="quick-fill-row">
             <button class="quick-fill-chip" data-fill-target="scene" data-fill-val="静かな図書館の隣席。周りに聞こえないよう耳元でこっそり内緒話をしている" type="button">図書館</button>
@@ -177,6 +181,10 @@
             <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="何でも優しく肯定して甘やかしてくれる、お姉さん風の温かい口調" type="button">甘やかし</button>
             <button class="quick-fill-chip" data-fill-target="persona" data-fill-val="知的で落ち着いたミステリアス系。静かな語彙でゆったり話す" type="button">知的系</button>
             <button class="quick-fill-chip clear" data-fill-target="persona" data-fill-val="" type="button">クリア</button>
+          </div>
+          <div class="custom-naming-row">
+            <input id="userCallNameInput" class="clean-input" type="text" maxlength="40" placeholder="あなたの呼び方（例: 〇〇くん / きみ）" autocomplete="off" />
+            <input id="aiFirstPersonInput" class="clean-input" type="text" maxlength="20" placeholder="AIの一人称（例: わたし / 僕 / 俺）" autocomplete="off" />
           </div>
         </div>
       </div>
@@ -564,6 +572,7 @@
             <button id="selectAllTakesBtn" class="mini-btn ghost" type="button">すべて選択</button>
             <button id="selectSavedTakesBtn" class="mini-btn ghost" type="button">保存済のみ選択</button>
             <button id="clearSelectedTakesBtn" class="mini-btn ghost" type="button">選択解除</button>
+            <button id="deleteSelectedTakesBtn" class="mini-btn danger" type="button">選択を削除</button>
           </div>
           <div class="capture-actions">
             <button id="saveSelectedTakesBtn" class="mini-btn" type="button">選択を固定保存(0cr)</button>
@@ -710,12 +719,12 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=26"></script>
-  <script src="./spatial_visual.js?v=26"></script>
-  <script src="./asmr_director.js?v=26"></script>
-  <script src="./clip_recorder.js?v=26"></script>
-  <script src="./routines.js?v=26"></script>
-  <script src="./reply_variety.js?v=26"></script>
-  <script src="./app.js?v=26"></script>
+  <script src="./avatar_store.js?v=27"></script>
+  <script src="./spatial_visual.js?v=27"></script>
+  <script src="./asmr_director.js?v=27"></script>
+  <script src="./clip_recorder.js?v=27"></script>
+  <script src="./routines.js?v=27"></script>
+  <script src="./reply_variety.js?v=27"></script>
+  <script src="./app.js?v=27"></script>
 </body>
 </html>

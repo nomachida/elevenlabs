@@ -1959,6 +1959,23 @@ body.sleep-dim .sleep-dim-hint { opacity: 1; }
   border-color: rgba(226, 206, 255, 0.16);
 }
 
+.custom-naming-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.free-mode-row {
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+.mini-btn.danger {
+  background: rgba(120, 28, 52, 0.62);
+  border-color: rgba(255, 140, 168, 0.42);
+  color: #ffdce5;
+}
+
 .takes-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; }
 
 .take-row {

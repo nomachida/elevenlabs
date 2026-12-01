@@ -87,3 +87,36 @@ test('buildCallStartOverride and buildTurnDirective prioritize custom free-text 
   assert.ok(turn.includes('少し意地悪な小悪魔系'));
   assert.ok(!turn.includes('毛布の中で添い寝'), 'customScene should override scenePreset');
 });
+
+test('Free Mode strips co-sleeping presets completely and enforces userCallName and firstPerson', () => {
+  const over = Variety.buildCallStartOverride({
+    freeMode: true,
+    customScene: '昼下がりのカフェで打ち合わせ',
+    customPersona: '落ち着いた同僚',
+    userCallName: 'たろうさん',
+    firstPerson: '僕',
+    baseToneDirective: '布団で寝落ち',
+  });
+  assert.equal(over.active, true);
+  assert.ok(over.systemPrompt.includes('自由モード'));
+  assert.ok(over.systemPrompt.includes('昼下がりのカフェで打ち合わせ'));
+  assert.ok(over.systemPrompt.includes('たろうさん'));
+  assert.ok(over.systemPrompt.includes('僕'));
+  assert.ok(!over.systemPrompt.includes('布団で寝落ち'), 'Free Mode must omit baseToneDirective');
+  assert.ok(over.firstMessage.includes('たろうさん'));
+
+  const dir = new Variety.ReplyVarietyDirector();
+  const turn = dir.buildTurnDirective({
+    varietyLevel: 'high',
+    freeMode: true,
+    sceneKey: 'cozy_blanket',
+    customScene: '',
+    userCallName: 'たろうさん',
+    firstPerson: '僕',
+    recentReplies: [],
+  });
+  assert.ok(turn.includes('自由モード有効'));
+  assert.ok(turn.includes('たろうさん'));
+  assert.ok(turn.includes('僕'));
+  assert.ok(!turn.includes('毛布の中で添い寝'), 'Free Mode must ignore bedtime scenePreset');
+});

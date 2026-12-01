@@ -98,6 +98,35 @@
     },
   ]);
 
+  // Neutral angle pool used strictly in Free Mode (zero bedtime / co-sleeping / relationship bias)
+  const FREE_MODE_ANGLE_POOL = Object.freeze([
+    {
+      id: "free_natural",
+      label: "自然な会話の流れ",
+      instruction: "直前の話題から自然に一歩だけ広げ、テンプレート感のない素の言葉で返す。",
+    },
+    {
+      id: "free_concise",
+      label: "短め・余白重視",
+      instruction: "言葉を詰め込まず、短いフレーズと自然な間で返す。",
+    },
+    {
+      id: "free_reaction",
+      label: "素直なリアクション",
+      instruction: "相手の発言に対する率直な感想や小さな表情の変化を添えて返す。",
+    },
+    {
+      id: "free_scene_detail",
+      label: "場面の描写をひとこと",
+      instruction: "指定されたシチュエーションに沿ったさりげない空気感を一言だけ織り込む。",
+    },
+    {
+      id: "free_question",
+      label: "軽い問いかけ",
+      instruction: "会話が自然に続くよう、押しつけない軽い問いかけや相槌を混ぜる。",
+    },
+  ]);
+
   const TAG_PAIR_POOL = Object.freeze([
     ["[whispers]", "[exhales]"],
     ["[softly]", "[sighs]"],
@@ -227,19 +256,26 @@
 
     buildTurnDirective({
       varietyLevel = "high",
+      freeMode = false,
       sceneKey = null,
       customScene = "",
       customPersona = "",
+      userCallName = "",
+      firstPerson = "",
       earLabel = "耳元",
       isZeroDistance = false,
       recentReplies = [],
     } = {}) {
       const cleanCustomScene = String(customScene || "").trim();
       const cleanCustomPersona = String(customPersona || "").trim();
-      const hasCustom = Boolean(cleanCustomScene || cleanCustomPersona);
+      const cleanCallName = String(userCallName || "").trim();
+      const cleanFirstPerson = String(firstPerson || "").trim();
+      const hasCustom = Boolean(
+        freeMode || cleanCustomScene || cleanCustomPersona || cleanCallName || cleanFirstPerson
+      );
       if (varietyLevel === "off" && !hasCustom) return "";
 
-      if (!cleanCustomScene) {
+      if (!freeMode && !cleanCustomScene) {
         if (sceneKey && sceneKey !== "random") {
           this.activeResolvedScene = resolveSceneKey(sceneKey, this.rng);
         } else if (sceneKey === "random" && this.activeResolvedScene === "none") {
@@ -249,12 +285,17 @@
 
       const lines = [
         "[今回の返答・設定指示（この指示自体には触れず自然に反映）]",
-        `- 現在の位置・距離：${earLabel}${isZeroDistance ? "（ゼロ距離・超密着ささやき中）" : ""}`,
       ];
 
-      if (cleanCustomScene) {
-        lines.push(`- 現在のシチュエーション（最優先・既定の添い寝設定を上書き）：${cleanCustomScene}`);
+      if (freeMode) {
+        lines.push("- 自由モード有効：添い寝・就寝導入・既定の親密関係などは一切仮定せず、指定された設定のみに従う。");
       } else {
+        lines.push(`- 現在の位置・距離：${earLabel}${isZeroDistance ? "（ゼロ距離・超密着ささやき中）" : ""}`);
+      }
+
+      if (cleanCustomScene) {
+        lines.push(`- 現在のシチュエーション（最優先）：${cleanCustomScene}`);
+      } else if (!freeMode) {
         const sceneObj = SCENE_PRESETS[this.activeResolvedScene];
         if (sceneObj && sceneObj.hint) {
           lines.push(`- 今夜の場面（${sceneObj.label}）：${sceneObj.hint}`);
@@ -262,24 +303,33 @@
       }
 
       if (cleanCustomPersona) {
-        lines.push(`- キャラクターの性格・口調（最優先で上書き）：${cleanCustomPersona}`);
+        lines.push(`- キャラクターの性格・口調（最優先）：${cleanCustomPersona}`);
+      }
+      if (cleanCallName) {
+        lines.push(`- 相手の呼び方：必要時に「${cleanCallName}」と呼ぶ。`);
+      }
+      if (cleanFirstPerson) {
+        lines.push(`- 自分の一人称：一人称を使うときは必ず「${cleanFirstPerson}」を使う。`);
       }
 
       if (varietyLevel !== "off") {
-        const angle = pickNonRepeating(ANGLE_POOL, this.recentAngleIds, 3, this.rng);
+        const pool = freeMode ? FREE_MODE_ANGLE_POOL : ANGLE_POOL;
+        const angle = pickNonRepeating(pool, this.recentAngleIds, 3, this.rng);
         if (angle) {
           this.recentAngleIds.push(angle.id);
           if (this.recentAngleIds.length > 6) this.recentAngleIds.shift();
           lines.push(`- 今回の切り口（${angle.label}）：${angle.instruction}`);
         }
 
-        const tagIndices = TAG_PAIR_POOL.map((_, i) => String(i));
-        const pickedTagIdxStr = pickNonRepeating(tagIndices, this.recentTagPairIdx, 3, this.rng);
-        const pickedTagIdx = Number(pickedTagIdxStr || 0);
-        this.recentTagPairIdx.push(String(pickedTagIdx));
-        if (this.recentTagPairIdx.length > 6) this.recentTagPairIdx.shift();
-        const tagPair = TAG_PAIR_POOL[pickedTagIdx] || TAG_PAIR_POOL[0];
-        lines.push(`- 今回のおすすめ音声タグ（最大1〜2個）：${tagPair.join(" ")}`);
+        if (!freeMode) {
+          const tagIndices = TAG_PAIR_POOL.map((_, i) => String(i));
+          const pickedTagIdxStr = pickNonRepeating(tagIndices, this.recentTagPairIdx, 3, this.rng);
+          const pickedTagIdx = Number(pickedTagIdxStr || 0);
+          this.recentTagPairIdx.push(String(pickedTagIdx));
+          if (this.recentTagPairIdx.length > 6) this.recentTagPairIdx.shift();
+          const tagPair = TAG_PAIR_POOL[pickedTagIdx] || TAG_PAIR_POOL[0];
+          lines.push(`- 今回のおすすめ音声タグ（最大1〜2個）：${tagPair.join(" ")}`);
+        }
 
         const { bannedOpeners, bannedWords } = extractRecentOpenersAndCliches(
           recentReplies,
@@ -292,7 +342,7 @@
           lines.push(`- 直近で頻出した語彙を今回避ける：「${bannedWords.join("」「")}」は別の自然な言い回しに変える。`);
         }
         if (varietyLevel === "high") {
-          lines.push("- 語尾・文の長さ・呼吸の置き方を前回から少し変え、毎回新鮮な生きた返答にする。");
+          lines.push("- 語尾・文の長さ・間の置き方を前回から少し変え、毎回自然な返答にする。");
         }
       }
 
@@ -301,53 +351,82 @@
   }
 
   /**
-   * Build call-start prompt & first_message override when the user enters a custom
-   * situation and/or custom character personality. Always preserves the close-ear
-   * whisper foundation while overriding default co-sleeping / character traits.
+   * Build call-start prompt & first_message override when Free Mode is ON or the user enters
+   * custom situation / personality / user call-name / first-person pronoun.
    */
   function buildCallStartOverride({
+    freeMode = false,
     customScene = "",
     customPersona = "",
+    userCallName = "",
+    firstPerson = "",
     baseToneDirective = "",
   } = {}) {
     const scene = String(customScene || "").trim();
     const persona = String(customPersona || "").trim();
-    if (!scene && !persona) {
+    const callName = String(userCallName || "").trim();
+    const fp = String(firstPerson || "").trim();
+    if (!freeMode && !scene && !persona && !callName && !fp) {
       return { active: false, systemPrompt: "", firstMessage: "", contextDirective: "" };
     }
 
-    const promptParts = [
-      "あなたは日本語の耳元ささやき音声パートナーです。",
-      "【絶対前提：耳元ささやき】どのようなシチュエーション・性格であっても、常に相手の耳元1〜5cmの至近距離で静かにささやく声量と柔らかい息遣いを保ち、急に大声を出さないこと。ElevenLabs の音声タグ（[whispers], [softly], [exhales], [sighs], [chuckles] 等）を1ターン1〜2個まで自然に混ぜ、オウム返しや定型締め言葉を禁止して自然な会話の流れを保つこと。",
-    ];
+    const promptParts = [];
+    if (freeMode) {
+      promptParts.push(
+        "あなたは日本語で自然に会話する音声パートナーです。",
+        "【自由モード（添い寝・既定関係性 完全オフ）】添い寝・就寝導入・寝かしつけ・恋人関係などの事前設定は一切仮定しないこと。ユーザーとの関係性・場面・性格は、以下に指定された自由入力の内容のみを前提として一貫して演じること。オウム返しや定型締め言葉は避け、自然な日本語の会話として応答すること。"
+      );
+    } else {
+      promptParts.push(
+        "あなたは日本語の耳元ささやき音声パートナーです。",
+        "【絶対前提：耳元ささやき】どのようなシチュエーション・性格であっても、常に相手の耳元1〜5cmの至近距離で静かにささやく声量と柔らかい息遣いを保ち、急に大声を出さないこと。ElevenLabs の音声タグ（[whispers], [softly], [exhales], [sighs], [chuckles] 等）を1ターン1〜2個まで自然に混ぜ、オウム返しや定型締め言葉を禁止して自然な会話の流れを保つこと。"
+      );
+    }
+
     if (scene) {
       promptParts.push(
-        `【最優先シチュエーション（既定の添い寝・就寝設定は完全に上書き）】\n${scene}\nこの場面にふさわしい空気感・理由で耳元から静かに語りかけること（場面に合わない布団・就寝表現は出さない）。`
+        `【最優先シチュエーション】\n${scene}\nこの場面にふさわしい空気感で自然に話すこと。`
       );
     }
     if (persona) {
       promptParts.push(
-        `【最優先キャラクター性格・口調（既定の性格設定は完全に上書き）】\n${persona}\nこの性格・口調・距離感を一貫して自然に演じること。`
+        `【最優先キャラクター性格・口調】\n${persona}\nこの性格・口調・距離感を一貫して自然に演じること。`
       );
     }
-    if (baseToneDirective) {
+    if (callName || fp) {
+      const naming = [];
+      if (callName) naming.push(`- ユーザーの呼び方：「${callName}」（自然なタイミングで呼ぶ）`);
+      if (fp) naming.push(`- あなた自身の一人称：「${fp}」（一人称を使う場合は必ずこれで統一する）`);
+      promptParts.push(`【呼称・一人称ルール】\n${naming.join("\n")}`);
+    }
+    if (!freeMode && baseToneDirective) {
       promptParts.push(baseToneDirective);
     }
 
-    const firstMessage = scene
-      ? "[whispers] ……ねえ、聞こえてる？ ……すぐそばにいるから、このまま静かに話そ……"
-      : "[whispers] ……ん、来てくれたんだ。……すぐ耳元で話してるから、ゆっくりでいいよ……";
+    const firstMessage = freeMode
+      ? callName
+        ? `[softly] ……${callName}、聞こえてる？`
+        : "[softly] ……聞こえてる？"
+      : scene
+        ? callName
+          ? `[whispers] ……ねえ、${callName}。聞こえてる？ ……すぐそばにいるから、このまま静かに話そ……`
+          : "[whispers] ……ねえ、聞こえてる？ ……すぐそばにいるから、このまま静かに話そ……"
+        : callName
+          ? `[whispers] ……ん、${callName}。来てくれたんだ……すぐ耳元で話してるから、ゆっくりでいいよ……`
+          : "[whispers] ……ん、来てくれたんだ。……すぐ耳元で話してるから、ゆっくりでいいよ……";
 
     const ctxLines = [
       "[通話開始時の設定上書き（この指示自体には返答せず、直後から完全にこの設定で振る舞う）]",
-      "- 前提：常に耳元1〜5cmの静かなささやき声・息遣いを維持する。",
     ];
-    if (scene) {
-      ctxLines.push(`- 最優先シチュエーション（既定の添い寝設定を上書き）：${scene}`);
+    if (freeMode) {
+      ctxLines.push("- 自由モード：添い寝・就寝・既定の親密関係などの事前情報はすべてオフ。以下の指定のみに従う。");
+    } else {
+      ctxLines.push("- 前提：常に耳元1〜5cmの静かなささやき声・息遣いを維持する。");
     }
-    if (persona) {
-      ctxLines.push(`- 最優先キャラクター性格・口調（既定の性格を上書き）：${persona}`);
-    }
+    if (scene) ctxLines.push(`- 最優先シチュエーション：${scene}`);
+    if (persona) ctxLines.push(`- 最優先キャラクター性格・口調：${persona}`);
+    if (callName) ctxLines.push(`- ユーザーの呼び方：「${callName}」`);
+    if (fp) ctxLines.push(`- 自分の一人称：「${fp}」`);
 
     return {
       active: true,

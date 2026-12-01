@@ -134,8 +134,11 @@
   const customToneInput = document.getElementById("customToneInput");
   const applyToneBtn = document.getElementById("applyToneBtn");
   const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
+  const freeModeToggle = document.getElementById("freeModeToggle");
   const customSceneInput = document.getElementById("customSceneInput");
   const customPersonaInput = document.getElementById("customPersonaInput");
+  const userCallNameInput = document.getElementById("userCallNameInput");
+  const aiFirstPersonInput = document.getElementById("aiFirstPersonInput");
   const customSetupBadge = document.getElementById("customSetupBadge");
   const quickFillChips = Array.from(document.querySelectorAll(".quick-fill-chip"));
   const scenePresetSelect = document.getElementById("scenePresetSelect");
@@ -150,6 +153,7 @@
   const selectAllTakesBtn = document.getElementById("selectAllTakesBtn");
   const selectSavedTakesBtn = document.getElementById("selectSavedTakesBtn");
   const clearSelectedTakesBtn = document.getElementById("clearSelectedTakesBtn");
+  const deleteSelectedTakesBtn = document.getElementById("deleteSelectedTakesBtn");
   const saveSelectedTakesBtn = document.getElementById("saveSelectedTakesBtn");
   const downloadSelectedZipBtn = document.getElementById("downloadSelectedZipBtn");
   const downloadSelectedWavBtn = document.getElementById("downloadSelectedWavBtn");
@@ -232,8 +236,11 @@
     toneTempo: 40,
     toneWarmth: 60,
     customToneNote: "",
+    freeMode: false,
     customScene: "",
     customPersona: "",
+    userCallName: "",
+    aiFirstPerson: "",
     toneForcePerMsg: true,
     scenePreset: "none",
     replyVariety: "high",
@@ -876,14 +883,23 @@
 
   function sendTurnVarietyUpdate() {
     if (!varietyDirector) return;
-    const hasCustom = Boolean((state.customScene || "").trim() || (state.customPersona || "").trim());
+    const hasCustom = Boolean(
+      state.freeMode ||
+        (state.customScene || "").trim() ||
+        (state.customPersona || "").trim() ||
+        (state.userCallName || "").trim() ||
+        (state.aiFirstPerson || "").trim()
+    );
     if (state.replyVariety === "off" && !hasCustom) return;
     if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
     const directive = varietyDirector.buildTurnDirective({
       varietyLevel: state.replyVariety,
+      freeMode: state.freeMode,
       sceneKey: state.scenePreset,
       customScene: state.customScene,
       customPersona: state.customPersona,
+      userCallName: state.userCallName,
+      firstPerson: state.aiFirstPerson,
       earLabel: getCurrentEarLabel(),
       isZeroDistance: isZeroDistanceActive(),
       recentReplies: recentAgentReplies,
@@ -3187,7 +3203,7 @@
 
   function scheduleNextAutoStreamTurn() {
     clearAutoStreamTimer();
-    if (!state.autoStreamEnabled || !state.connected) return;
+    if (state.freeMode || !state.autoStreamEnabled || !state.connected) return;
     // During an ai_talk routine step, don't force ASMR cues if user is just chatting unless autoStream is enabled
     const remainingAudioMs = getRemainingAgentAudioMs();
     const delayMs = remainingAudioMs + getAutoDelayMs();
@@ -3526,9 +3542,12 @@
         if (Object.keys(ttsOverride).length > 0) configOverride.tts = ttsOverride;
         const customOverride = ReplyVarietyLib
           ? ReplyVarietyLib.buildCallStartOverride({
+              freeMode: state.freeMode,
               customScene: state.customScene,
               customPersona: state.customPersona,
-              baseToneDirective: buildConversationToneDirective(),
+              userCallName: state.userCallName,
+              firstPerson: state.aiFirstPerson,
+              baseToneDirective: state.freeMode ? "" : buildConversationToneDirective(),
             })
           : { active: false };
 
@@ -3564,13 +3583,19 @@
         setCallUiState("active");
 
         startUsageSession();
-        startAirBridge();
+        if (!state.freeMode) {
+          startAirBridge();
+        }
         startSilenceKeepalive();
-        pushLiveToneContext(true);
+        if (!state.freeMode) {
+          pushLiveToneContext(true);
+        }
         if (customOverride.active && customOverride.contextDirective) {
           ws.send(JSON.stringify({ type: "contextual_update", text: customOverride.contextDirective }));
         }
-        scheduleNextAutoStreamTurn();
+        if (!state.freeMode) {
+          scheduleNextAutoStreamTurn();
+        }
 
         if (!state.stereoSafeMode) {
           try {
@@ -4113,7 +4138,7 @@
     stopFixedClip(0.16);
     sendTurnVarietyUpdate();
     awaitingTurnResponse = true;
-    const inlinePrefix = state.toneForcePerMsg ? buildShortInlineTonePrefix() : "";
+    const inlinePrefix = !state.freeMode && state.toneForcePerMsg ? buildShortInlineTonePrefix() : "";
     const wireText = inlinePrefix ? `${inlinePrefix}${text}` : text;
     recordUserTurnUsage(wireText, false);
     ws.send(JSON.stringify({ type: "user_message", text: wireText }));
@@ -4277,6 +4302,39 @@
     });
   }
 
+  if (deleteSelectedTakesBtn) {
+    deleteSelectedTakesBtn.addEventListener("click", async () => {
+      const picked = capturedTakes.filter((t) => t.selected);
+      if (picked.length === 0) {
+        showError("削除したいクリップにチェックを入れてください。");
+        return;
+      }
+      const savedInPicked = picked.filter((t) => t.saved).length;
+      const msg =
+        savedInPicked > 0
+          ? `選択中の ${picked.length} 件を削除しますか？（うち保存済み ${savedInPicked} 件も端末から完全に削除されます）`
+          : `選択中の ${picked.length} 件を削除しますか？`;
+      if (typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(msg)) {
+        return;
+      }
+      showError("");
+      const pickedSet = new Set(picked.map((t) => t.id));
+      for (const take of picked) {
+        if (take.saved) {
+          removeTakeFromFixedLibrary(take.id);
+          await RecorderLib.deleteClipFromDb(take.id).catch(() => {});
+        }
+      }
+      for (let i = capturedTakes.length - 1; i >= 0; i--) {
+        if (pickedSet.has(capturedTakes[i].id)) {
+          capturedTakes.splice(i, 1);
+        }
+      }
+      renderCapturedTakesUi();
+      refreshAllStarButtons();
+    });
+  }
+
   if (downloadSelectedZipBtn) {
     downloadSelectedZipBtn.addEventListener("click", async () => {
       const picked = capturedTakes.filter((t) => t.selected && t.wavBuffer);
@@ -4394,15 +4452,53 @@
     });
   }
 
-  // Free-text Custom Situation & Persona Override (auto-overrides defaults when filled)
+  // Free-text Custom Situation, Persona, Naming & Free Mode Override
   function updateCustomSetupBadge() {
     if (!customSetupBadge) return;
-    const hasScene = Boolean((state.customScene || "").trim());
-    const hasPersona = Boolean((state.customPersona || "").trim());
-    if (hasScene && hasPersona) customSetupBadge.textContent = "上書き中（場面・性格）";
-    else if (hasScene) customSetupBadge.textContent = "上書き中（場面）";
-    else if (hasPersona) customSetupBadge.textContent = "上書き中（性格）";
-    else customSetupBadge.textContent = "既定";
+    const tags = [];
+    if (state.freeMode) tags.push("自由モード");
+    if ((state.customScene || "").trim()) tags.push("場面");
+    if ((state.customPersona || "").trim()) tags.push("性格");
+    if ((state.userCallName || "").trim() || (state.aiFirstPerson || "").trim()) tags.push("呼称");
+    customSetupBadge.textContent = tags.length > 0 ? tags.join("·") : "既定";
+  }
+
+  if (freeModeToggle) {
+    state.freeMode = localStorage.getItem("binaural_free_mode_v1") === "1";
+    freeModeToggle.checked = state.freeMode;
+    freeModeToggle.addEventListener("change", () => {
+      state.freeMode = freeModeToggle.checked;
+      localStorage.setItem("binaural_free_mode_v1", state.freeMode ? "1" : "0");
+      if (state.freeMode) {
+        clearAutoStreamTimer();
+        stopFixedLoop();
+        stopAirBridge();
+      } else if (state.connected && state.autoStreamEnabled) {
+        startAirBridge();
+        scheduleNextAutoStreamTurn();
+      }
+      updateCustomSetupBadge();
+    });
+  }
+
+  if (userCallNameInput) {
+    state.userCallName = localStorage.getItem("binaural_user_call_name_v1") || "";
+    userCallNameInput.value = state.userCallName;
+    userCallNameInput.addEventListener("input", () => {
+      state.userCallName = userCallNameInput.value.trim();
+      localStorage.setItem("binaural_user_call_name_v1", state.userCallName);
+      updateCustomSetupBadge();
+    });
+  }
+
+  if (aiFirstPersonInput) {
+    state.aiFirstPerson = localStorage.getItem("binaural_ai_first_person_v1") || "";
+    aiFirstPersonInput.value = state.aiFirstPerson;
+    aiFirstPersonInput.addEventListener("input", () => {
+      state.aiFirstPerson = aiFirstPersonInput.value.trim();
+      localStorage.setItem("binaural_ai_first_person_v1", state.aiFirstPerson);
+      updateCustomSetupBadge();
+    });
   }
 
   if (customSceneInput) {
