@@ -488,6 +488,84 @@
     return saved.filter((t) => String(t.voicePreset || "default") === String(voiceKey));
   }
 
+  /**
+   * True Playlist Shuffle Deck (Fisher-Yates Shuffle Bag):
+   * - Guarantees every item in the playlist plays ONCE before any item repeats.
+   * - On reshuffle for the next lap, prevents the first item of the new lap from
+   *   matching the last item of the previous lap (zero back-to-back repeats).
+   * - Adapts seamlessly if items are added or deleted mid-session.
+   */
+  class ShuffleDeck {
+    constructor(rng = Math.random) {
+      this.rng = rng;
+      this.queueIds = [];
+      this.lastId = null;
+      this.lap = 0;
+      this.playedInLap = 0;
+      this.lapTotal = 0;
+    }
+
+    reset() {
+      this.queueIds = [];
+      this.lastId = null;
+      this.lap = 0;
+      this.playedInLap = 0;
+      this.lapTotal = 0;
+    }
+
+    _refill(items) {
+      const ids = items.map((it) => it.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng() * (i + 1)) % (i + 1);
+        const tmp = ids[i];
+        ids[i] = ids[j];
+        ids[j] = tmp;
+      }
+      // Prevent back-to-back repeat across lap boundary when > 1 item
+      if (ids.length > 1 && this.lastId !== null && ids[0] === this.lastId) {
+        const swapIdx = 1 + (Math.floor(this.rng() * (ids.length - 1)) % (ids.length - 1));
+        const tmp = ids[0];
+        ids[0] = ids[swapIdx];
+        ids[swapIdx] = tmp;
+      }
+      this.queueIds = ids;
+      this.lap += 1;
+      this.playedInLap = 0;
+      this.lapTotal = ids.length;
+    }
+
+    next(items) {
+      const valid = (items || []).filter((it) => it && it.id != null);
+      if (valid.length === 0) return null;
+      if (valid.length === 1) {
+        this.lastId = valid[0].id;
+        this.lap = Math.max(1, this.lap);
+        this.playedInLap = 1;
+        this.lapTotal = 1;
+        return { item: valid[0], index: 1, total: 1, lap: this.lap };
+      }
+
+      const byId = new Map(valid.map((it) => [it.id, it]));
+      // Prune any deleted IDs from current queue
+      this.queueIds = this.queueIds.filter((id) => byId.has(id));
+
+      if (this.queueIds.length === 0) {
+        this._refill(valid);
+      }
+
+      const nextId = this.queueIds.shift();
+      const item = byId.get(nextId) || valid[0];
+      this.lastId = item.id;
+      this.playedInLap += 1;
+      return {
+        item,
+        index: this.playedInLap,
+        total: Math.max(this.lapTotal, this.playedInLap),
+        lap: this.lap,
+      };
+    }
+  }
+
   return {
     SCENE_PRESETS,
     CONCRETE_SCENE_KEYS,
@@ -501,5 +579,6 @@
     computeSubtlePlaybackRate,
     groupSavedClipsByVoice,
     filterClipsByVoiceKey,
+    ShuffleDeck,
   };
 });

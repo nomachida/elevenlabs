@@ -143,3 +143,24 @@ test('groupSavedClipsByVoice and filterClipsByVoiceKey partition saved clips cle
   assert.equal(Variety.filterClipsByVoiceKey(takes, 'rika_v1').length, 1);
   assert.equal(Variety.filterClipsByVoiceKey(takes, 'unknown').length, 0);
 });
+
+test('ShuffleDeck plays every item once per lap without repeats and avoids back-to-back seam repeats', () => {
+  const items = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }, { id: 'c5' }];
+  const deck = new Variety.ShuffleDeck();
+  let prevId = null;
+
+  for (let lap = 1; lap <= 5; lap++) {
+    const seen = new Set();
+    for (let i = 1; i <= items.length; i++) {
+      const draw = deck.next(items);
+      assert.equal(draw.lap, lap);
+      assert.equal(draw.index, i);
+      assert.equal(draw.total, items.length);
+      assert.notEqual(draw.item.id, prevId, `back-to-back repeat detected at lap ${lap} step ${i}`);
+      assert.ok(!seen.has(draw.item.id), `duplicate within lap ${lap}: ${draw.item.id}`);
+      seen.add(draw.item.id);
+      prevId = draw.item.id;
+    }
+    assert.equal(seen.size, items.length);
+  }
+});

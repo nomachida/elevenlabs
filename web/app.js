@@ -2659,9 +2659,9 @@
         const anyCat = DirectorLib.CATEGORIES.find((c) => fixedClipsByCategory[c].length > 0);
         if (anyCat) {
           const list = fixedClipsByCategory[anyCat];
-          const clip = ReplyVarietyLib && state.clipVarietyEnabled
-            ? ReplyVarietyLib.pickSmartClip(list, recentPlayedClipIds, 3)
-            : list[Math.floor(Math.random() * list.length)];
+          const deck = state.clipVarietyEnabled ? getShuffleDeck(categoryShuffleDecks, anyCat) : null;
+          const draw = deck ? deck.next(list) : null;
+          const clip = draw ? draw.item : list[Math.floor(Math.random() * list.length)];
           playFixedClip(clip, anyCat, { x: spot.x, z: spot.z }).catch((err) => {
             showError(`固定クリップ再生エラー: ${err.message || err}`);
           });
@@ -2705,13 +2705,21 @@
     }
   }
 
-  // --- Per-Voice Saved Clips Random Playback (0cr) ---
+  // --- Per-Voice Saved Clips Random Playback (0cr, Fisher-Yates Playlist Shuffle) ---
+  const voiceRandomDecks = new Map();
+  const categoryShuffleDecks = new Map();
+
+  function getShuffleDeck(map, key) {
+    if (!ReplyVarietyLib || !ReplyVarietyLib.ShuffleDeck) return null;
+    if (!map.has(key)) map.set(key, new ReplyVarietyLib.ShuffleDeck());
+    return map.get(key);
+  }
+
   const voiceRandomLoop = {
     active: false,
     voiceKey: "__all__",
     voiceLabel: "全ボイス",
     timer: null,
-    recentIds: [],
   };
 
   function clearVoiceRandomTimer() {
@@ -2772,10 +2780,10 @@
       if (keepLooping) stopVoiceRandomLoop();
       return false;
     }
-    const chosen = ReplyVarietyLib.pickSmartClip(pool, voiceRandomLoop.recentIds, 3);
-    if (!chosen) return false;
-    voiceRandomLoop.recentIds.push(chosen.id);
-    if (voiceRandomLoop.recentIds.length > 8) voiceRandomLoop.recentIds.shift();
+    const deck = getShuffleDeck(voiceRandomDecks, voiceKey || "__all__");
+    const draw = deck ? deck.next(pool) : { item: pool[0], index: 1, total: pool.length, lap: 1 };
+    if (!draw || !draw.item) return false;
+    const chosen = draw.item;
 
     const spot = EAR_SPOTS[earSpotIdx % EAR_SPOTS.length];
     earSpotIdx += 1;
@@ -2789,7 +2797,7 @@
     playFixedClip(clipObj, chosen.category, { x: spot.x, z: spot.z })
       .then(() => {
         if (voiceRandomLoop.active) {
-          updateContextBadgeUi(`🎲 ${vLabel}: ${clipObj.title}`);
+          updateContextBadgeUi(`🎲 ${vLabel} (${draw.index}/${draw.total}): ${clipObj.title}`);
         }
       })
       .catch((err) => showError(`ランダム再生エラー: ${err.message || err}`));
@@ -2823,7 +2831,8 @@
       voiceKey === "__all__"
         ? "全ボイス"
         : (pool[0].voiceName || getVoiceDisplayMeta(voiceKey).label || (optEl ? optEl.textContent : voiceKey));
-    voiceRandomLoop.recentIds = [];
+    const deck = getShuffleDeck(voiceRandomDecks, voiceRandomLoop.voiceKey);
+    if (deck) deck.reset();
 
     showScreen("call");
     setCallUiState("active");
@@ -4220,9 +4229,9 @@
 
       const fixedList = fixedClipsByCategory[kind] || [];
       if (state.preferFixedClips && fixedList.length > 0) {
-        const clip = ReplyVarietyLib && state.clipVarietyEnabled
-          ? ReplyVarietyLib.pickSmartClip(fixedList, recentPlayedClipIds, 3)
-          : fixedList[Math.floor(Math.random() * fixedList.length)];
+        const deck = state.clipVarietyEnabled ? getShuffleDeck(categoryShuffleDecks, kind) : null;
+        const draw = deck ? deck.next(fixedList) : null;
+        const clip = draw ? draw.item : fixedList[Math.floor(Math.random() * fixedList.length)];
         playFixedClip(clip, kind).catch((err) => showError(`固定クリップ再生エラー: ${err.message || err}`));
         closeSheet(asmrSheet);
         return;
