@@ -1098,7 +1098,11 @@
 
   function rebuildVoiceSelectOptions() {
     if (!voiceSelect) return;
-    const prevValue = state.voicePreset || voiceSelect.value || "default";
+    const prevValue =
+      state.voicePreset ||
+      localStorage.getItem("binaural_voice_preset") ||
+      voiceSelect.value ||
+      "default";
     voiceSelect.innerHTML = "";
 
     if (accountVoices.length === 0) {
@@ -1172,12 +1176,15 @@
     if (!apiKey) {
       if (!silent) {
         openSheet(settingsSheet);
-        const devDetails = settingsSheet ? settingsSheet.querySelector(".dev-details") : null;
-        if (devDetails) devDetails.open = true;
+        const subDetails = settingsSheet ? settingsSheet.querySelector(".sub-details") : null;
+        if (subDetails) subDetails.open = true;
         if (elevenlabsApiKeyInput) {
-          setTimeout(() => elevenlabsApiKeyInput.focus(), 180);
+          setTimeout(() => {
+            elevenlabsApiKeyInput.scrollIntoView({ behavior: "smooth", block: "center" });
+            elevenlabsApiKeyInput.focus();
+          }, 220);
         }
-        showError("詳細設定で ElevenLabs API Key（voices_read 権限付き）を入力してください。");
+        showError("詳細設定の「ElevenLabs API Key（voices_read 権限付き）」を入力して取得を押してください。");
       }
       return false;
     }
@@ -1196,8 +1203,11 @@
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
-        const msg = errBody?.detail?.message || `HTTP ${res.status}`;
-        throw new Error(msg);
+        const rawMsg = errBody?.detail?.message || `HTTP ${res.status}`;
+        if (String(rawMsg).includes("voices_read") || res.status === 401) {
+          throw new Error("APIキーに voices_read 権限がないか無効です（Voices: Read 有効キーを使用してください）");
+        }
+        throw new Error(rawMsg);
       }
       const data = await res.json();
       const list = Array.isArray(data?.voices) ? data.voices : [];
@@ -1238,11 +1248,13 @@
   }
 
   if (elevenlabsApiKeyInput) {
-    elevenlabsApiKeyInput.addEventListener("change", () => {
+    const persistApiKey = () => {
       const k = elevenlabsApiKeyInput.value.trim();
       if (k) localStorage.setItem(EL_API_KEY_STORAGE, k);
       else localStorage.removeItem(EL_API_KEY_STORAGE);
-    });
+    };
+    elevenlabsApiKeyInput.addEventListener("change", persistApiKey);
+    elevenlabsApiKeyInput.addEventListener("input", persistApiKey);
   }
   if (syncAccountVoicesBtn) {
     syncAccountVoicesBtn.addEventListener("click", () => syncAccountVoices({ silent: false }));
@@ -1251,12 +1263,11 @@
     voiceSyncQuickBtn.addEventListener("click", () => syncAccountVoices({ silent: false }));
   }
 
-  loadCachedAccountVoices();
-
   const initialVoicePreset = urlParams.get("voice") || localStorage.getItem("binaural_voice_preset") || "default";
   if (VALID_VOICE_PRESETS.includes(initialVoicePreset) || isAccountVoicePreset(initialVoicePreset)) {
     state.voicePreset = initialVoicePreset;
   }
+  loadCachedAccountVoices();
 
   function showError(msg) {
     if (errorBannerTimer) {
