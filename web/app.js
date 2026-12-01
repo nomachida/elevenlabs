@@ -39,6 +39,8 @@
 
   // Screen 1: Profile Hub
   const profileView = document.getElementById("profileView");
+  const appReloadBtn = document.getElementById("appReloadBtn");
+  const sheetReloadAppBtn = document.getElementById("sheetReloadAppBtn");
   const openTestTopBtn = document.getElementById("openTestTopBtn");
   const profileAvatarTap = document.getElementById("profileAvatarTap");
   const profilePortraitDefault = document.getElementById("profilePortraitDefault");
@@ -4748,6 +4750,35 @@
       ensureAudioContext().resume();
       pickAndPlayVoiceRandomClip(key, { keepLooping: false });
     });
+  }
+
+  // iOS Home Screen PWA cache-busting reload (preserves IndexedDB clips & localStorage)
+  async function hardReloadLatestApp() {
+    try {
+      stopAllSessions(false);
+    } catch (_) {}
+    if (appReloadBtn) appReloadBtn.disabled = true;
+    if (sheetReloadAppBtn) sheetReloadAppBtn.textContent = "再読み込み中…";
+    try {
+      if (typeof caches !== "undefined" && caches.keys) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+    } catch (_) {}
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("_r", String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  }
+
+  if (appReloadBtn) {
+    appReloadBtn.addEventListener("click", () => hardReloadLatestApp());
+  }
+  if (sheetReloadAppBtn) {
+    sheetReloadAppBtn.addEventListener("click", () => hardReloadLatestApp());
   }
 
   if (spatialSwaySlider) {

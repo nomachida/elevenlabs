@@ -1990,6 +1990,12 @@ body.sleep-dim .sleep-dim-hint { opacity: 1; }
   padding: 6px 10px;
 }
 
+.nav-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .takes-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; }
 
 .take-row {

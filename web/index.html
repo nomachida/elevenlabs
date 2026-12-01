@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06040d" />
   <link rel="manifest" href="./manifest.json" />
   <title>YoruNe — Dreamcore Binaural Sleep Partner</title>
-  <link rel="stylesheet" href="./styles.css?v=28" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
 </head>
 <body class="view-profile">
   <!-- Dreamcore Twilight Atmosphere (Pure GPU gradients & twinkling starlight, zero layout cost) -->
@@ -70,7 +70,10 @@
         <span>YoruNe</span>
         <span class="brand-star" aria-hidden="true">✦</span>
       </div>
-      <button id="openTestTopBtn" class="nav-chip" type="button">ラボ</button>
+      <div class="nav-right-group">
+        <button id="appReloadBtn" class="nav-chip" type="button" title="最新版を再読み込み（保存データは保持）" aria-label="最新版を再読み込み">↻</button>
+        <button id="openTestTopBtn" class="nav-chip" type="button">ラボ</button>
+      </div>
     </header>
 
     <!-- Celestial Breathing Avatar (Tap to swap local IndexedDB image) -->
@@ -728,18 +731,21 @@
               <button id="sheetUploadAvatarBtn" class="secondary-glass-btn" type="button">アバター画像を変更</button>
               <button id="sheetResetAvatarBtn" class="ghost-glass-btn" type="button">初期画像に戻す</button>
             </div>
+            <div class="sheet-btn-row">
+              <button id="sheetReloadAppBtn" class="secondary-glass-btn" type="button">↻ 最新版を再読み込み（v29 · 保存データ保持）</button>
+            </div>
           </div>
         </details>
       </div>
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=28"></script>
-  <script src="./spatial_visual.js?v=28"></script>
-  <script src="./asmr_director.js?v=28"></script>
-  <script src="./clip_recorder.js?v=28"></script>
-  <script src="./routines.js?v=28"></script>
-  <script src="./reply_variety.js?v=28"></script>
-  <script src="./app.js?v=28"></script>
+  <script src="./avatar_store.js?v=29"></script>
+  <script src="./spatial_visual.js?v=29"></script>
+  <script src="./asmr_director.js?v=29"></script>
+  <script src="./clip_recorder.js?v=29"></script>
+  <script src="./routines.js?v=29"></script>
+  <script src="./reply_variety.js?v=29"></script>
+  <script src="./app.js?v=29"></script>
 </body>
 </html>
