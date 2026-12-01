@@ -142,6 +142,7 @@
   const toneForcePerMsgToggle = document.getElementById("toneForcePerMsgToggle");
   const freeModeToggle = document.getElementById("freeModeToggle");
   const customSceneInput = document.getElementById("customSceneInput");
+  const customRelationInput = document.getElementById("customRelationInput");
   const customPersonaInput = document.getElementById("customPersonaInput");
   const userCallNameInput = document.getElementById("userCallNameInput");
   const aiFirstPersonInput = document.getElementById("aiFirstPersonInput");
@@ -244,6 +245,7 @@
     customToneNote: "",
     freeMode: false,
     customScene: "",
+    customRelation: "",
     customPersona: "",
     userCallName: "",
     aiFirstPerson: "",
@@ -892,6 +894,7 @@
     const hasCustom = Boolean(
       state.freeMode ||
         (state.customScene || "").trim() ||
+        (state.customRelation || "").trim() ||
         (state.customPersona || "").trim() ||
         (state.userCallName || "").trim() ||
         (state.aiFirstPerson || "").trim()
@@ -903,6 +906,7 @@
       freeMode: state.freeMode,
       sceneKey: state.scenePreset,
       customScene: state.customScene,
+      customRelation: state.customRelation,
       customPersona: state.customPersona,
       userCallName: state.userCallName,
       firstPerson: state.aiFirstPerson,
@@ -2603,7 +2607,7 @@
         scheduleNextVoiceRandomTurn();
       } else if (state.fixedLoopRunning) {
         scheduleNextFixedLoopTurn();
-      } else if (state.connected && state.autoStreamEnabled) {
+      } else if (state.connected && state.autoStreamEnabled && !state.freeMode) {
         scheduleNextAutoStreamTurn();
       }
     };
@@ -3368,7 +3372,7 @@
 
     autoStreamTimer = setTimeout(() => {
       autoStreamTimer = null;
-      if (!state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
+      if (state.freeMode || !state.autoStreamEnabled || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
       if (activeSources.length > 0 || activeFixedClipSource || state.micActive || awaitingTurnResponse) {
         scheduleNextAutoStreamTurn();
         return;
@@ -3480,7 +3484,14 @@
     src.onended = () => {
       const idx = activeSources.indexOf(src);
       if (idx >= 0) activeSources.splice(idx, 1);
-      if (activeSources.length === 0 && state.connected && state.autoStreamEnabled && !state.micActive && !awaitingTurnResponse) {
+      if (
+        activeSources.length === 0 &&
+        state.connected &&
+        state.autoStreamEnabled &&
+        !state.freeMode &&
+        !state.micActive &&
+        !awaitingTurnResponse
+      ) {
         scheduleNextAutoStreamTurn();
       }
     };
@@ -3702,6 +3713,7 @@
           ? ReplyVarietyLib.buildCallStartOverride({
               freeMode: state.freeMode,
               customScene: state.customScene,
+              customRelation: state.customRelation,
               customPersona: state.customPersona,
               userCallName: state.userCallName,
               firstPerson: state.aiFirstPerson,
@@ -3709,22 +3721,20 @@
             })
           : { active: false };
 
-        if (state.promptOverrideEnabled) {
-          if (customOverride.active) {
-            configOverride.agent = {
-              prompt: { prompt: customOverride.systemPrompt },
-              first_message: customOverride.firstMessage,
-            };
-          } else {
-            const directive =
-              buildConversationToneDirective() ||
-              "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs] 等）を場面に応じて使い、自然な流れで話してください。";
-            configOverride.agent = {
-              prompt: {
-                prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
-              },
-            };
-          }
+        if (customOverride.active) {
+          configOverride.agent = {
+            prompt: { prompt: customOverride.systemPrompt },
+            first_message: customOverride.firstMessage,
+          };
+        } else if (state.promptOverrideEnabled) {
+          const directive =
+            buildConversationToneDirective() ||
+            "日本語で自然かつ表現豊かに会話してください。ElevenLabs の音声タグ（[whispers], [softly], [excited], [giggles], [sighs] 等）を場面に応じて使い、自然な流れで話してください。";
+          configOverride.agent = {
+            prompt: {
+              prompt: `あなたは表現力豊かな日本語の音声パートナーです。以下のスタイル指示に忠実に従って発話してください。\n${directive}`,
+            },
+          };
         }
         if (Object.keys(configOverride).length > 0) {
           ws.send(
@@ -4170,11 +4180,19 @@
   });
 
   // ASMR & Fixed Clip Controls
-  autoStreamToggle.addEventListener("change", () => {
-    state.autoStreamEnabled = autoStreamToggle.checked;
-    if (state.autoStreamEnabled && state.connected) scheduleNextAutoStreamTurn();
-    else clearAutoStreamTimer();
-  });
+  if (autoStreamToggle) {
+    const savedAutoStream = localStorage.getItem("binaural_auto_stream_v1");
+    if (savedAutoStream === "0" || savedAutoStream === "1") {
+      state.autoStreamEnabled = savedAutoStream === "1";
+      autoStreamToggle.checked = state.autoStreamEnabled;
+    }
+    autoStreamToggle.addEventListener("change", () => {
+      state.autoStreamEnabled = autoStreamToggle.checked;
+      localStorage.setItem("binaural_auto_stream_v1", state.autoStreamEnabled ? "1" : "0");
+      if (state.autoStreamEnabled && !state.freeMode && state.connected) scheduleNextAutoStreamTurn();
+      else clearAutoStreamTimer();
+    });
+  }
 
   contextLinkToggle.addEventListener("change", () => {
     state.contextLinked = contextLinkToggle.checked;
@@ -4209,7 +4227,7 @@
 
   autoIntervalSelect.addEventListener("change", () => {
     state.autoInterval = autoIntervalSelect.value;
-    if (state.autoStreamEnabled && state.connected) scheduleNextAutoStreamTurn();
+    if (state.autoStreamEnabled && !state.freeMode && state.connected) scheduleNextAutoStreamTurn();
   });
   cueLengthSelect.addEventListener("change", () => {
     state.cueLength = cueLengthSelect.value;
@@ -4611,12 +4629,13 @@
     });
   }
 
-  // Free-text Custom Situation, Persona, Naming & Free Mode Override
+  // Free-text Custom Situation, Relation, Persona, Naming & Free Mode Override
   function updateCustomSetupBadge() {
     if (!customSetupBadge) return;
     const tags = [];
     if (state.freeMode) tags.push("自由モード");
     if ((state.customScene || "").trim()) tags.push("場面");
+    if ((state.customRelation || "").trim()) tags.push("関係");
     if ((state.customPersona || "").trim()) tags.push("性格");
     if ((state.userCallName || "").trim() || (state.aiFirstPerson || "").trim()) tags.push("呼称");
     customSetupBadge.textContent = tags.length > 0 ? tags.join("·") : "既定";
@@ -4670,6 +4689,16 @@
     });
   }
 
+  if (customRelationInput) {
+    state.customRelation = localStorage.getItem("binaural_custom_relation_v1") || "";
+    customRelationInput.value = state.customRelation;
+    customRelationInput.addEventListener("input", () => {
+      state.customRelation = customRelationInput.value.trim();
+      localStorage.setItem("binaural_custom_relation_v1", state.customRelation);
+      updateCustomSetupBadge();
+    });
+  }
+
   if (customPersonaInput) {
     state.customPersona = localStorage.getItem("binaural_custom_persona_v1") || "";
     customPersonaInput.value = state.customPersona;
@@ -4688,6 +4717,10 @@
         customSceneInput.value = val;
         state.customScene = val;
         localStorage.setItem("binaural_custom_scene_v1", val);
+      } else if (target === "relation" && customRelationInput) {
+        customRelationInput.value = val;
+        state.customRelation = val;
+        localStorage.setItem("binaural_custom_relation_v1", val);
       } else if (target === "persona" && customPersonaInput) {
         customPersonaInput.value = val;
         state.customPersona = val;

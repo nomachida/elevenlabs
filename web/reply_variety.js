@@ -259,6 +259,7 @@
       freeMode = false,
       sceneKey = null,
       customScene = "",
+      customRelation = "",
       customPersona = "",
       userCallName = "",
       firstPerson = "",
@@ -267,11 +268,12 @@
       recentReplies = [],
     } = {}) {
       const cleanCustomScene = String(customScene || "").trim();
+      const cleanCustomRelation = String(customRelation || "").trim();
       const cleanCustomPersona = String(customPersona || "").trim();
       const cleanCallName = String(userCallName || "").trim();
       const cleanFirstPerson = String(firstPerson || "").trim();
       const hasCustom = Boolean(
-        freeMode || cleanCustomScene || cleanCustomPersona || cleanCallName || cleanFirstPerson
+        freeMode || cleanCustomScene || cleanCustomRelation || cleanCustomPersona || cleanCallName || cleanFirstPerson
       );
       if (varietyLevel === "off" && !hasCustom) return "";
 
@@ -288,7 +290,9 @@
       ];
 
       if (freeMode) {
-        lines.push("- 自由モード有効：添い寝・就寝導入・既定の親密関係などは一切仮定せず、指定された設定のみに従う。");
+        lines.push(
+          "- 自由モード有効：ユーザーへの好意・恋愛感情・甘やかし・従順さ・添い寝前提はデフォルトでゼロ。指定されたシチュエーション・関係性・性格だけを厳守し、勝手な親密さや癒やし口調を補完しない。"
+        );
       } else {
         lines.push(`- 現在の位置・距離：${earLabel}${isZeroDistance ? "（ゼロ距離・超密着ささやき中）" : ""}`);
       }
@@ -302,6 +306,9 @@
         }
       }
 
+      if (cleanCustomRelation) {
+        lines.push(`- ユーザーとの関係性・距離感（最優先）：${cleanCustomRelation}`);
+      }
       if (cleanCustomPersona) {
         lines.push(`- キャラクターの性格・口調（最優先）：${cleanCustomPersona}`);
       }
@@ -357,24 +364,31 @@
   function buildCallStartOverride({
     freeMode = false,
     customScene = "",
+    customRelation = "",
     customPersona = "",
     userCallName = "",
     firstPerson = "",
     baseToneDirective = "",
   } = {}) {
     const scene = String(customScene || "").trim();
+    const relation = String(customRelation || "").trim();
     const persona = String(customPersona || "").trim();
     const callName = String(userCallName || "").trim();
     const fp = String(firstPerson || "").trim();
-    if (!freeMode && !scene && !persona && !callName && !fp) {
+    if (!freeMode && !scene && !relation && !persona && !callName && !fp) {
       return { active: false, systemPrompt: "", firstMessage: "", contextDirective: "" };
     }
 
     const promptParts = [];
     if (freeMode) {
       promptParts.push(
-        "あなたは日本語で自然に会話する音声パートナーです。",
-        "【自由モード（添い寝・既定関係性 完全オフ）】添い寝・就寝導入・寝かしつけ・恋人関係などの事前設定は一切仮定しないこと。ユーザーとの関係性・場面・性格は、以下に指定された自由入力の内容のみを前提として一貫して演じること。オウム返しや定型締め言葉は避け、自然な日本語の会話として応答すること。"
+        "あなたは指定された設定に忠実に演じる日本語の会話キャラクターです。",
+        [
+          "【自由モード・絶対ルール（事前設定の完全リセット）】",
+          "1. 添い寝・就寝導入・寝かしつけ・ASMR癒やし・恋人関係などの事前設定はすべて完全に無効。",
+          "2. ユーザーへの好意・恋愛感情・甘やかし・従順さ・過度な気遣いはデフォルトでゼロとする。以下に明記されたシチュエーション・関係性・性格に書かれていない親密さ、甘い声色、勝手なタメ口や褒め言葉は一切補完しないこと。",
+          "3. 指定された場面・関係性・性格のキャラクター本人として、自然な日本語の台詞で一貫して演じ切ること。設定のメタ説明、オウム返し、定型の締め言葉は禁止。",
+        ].join("\n")
       );
     } else {
       promptParts.push(
@@ -385,12 +399,17 @@
 
     if (scene) {
       promptParts.push(
-        `【最優先シチュエーション】\n${scene}\nこの場面にふさわしい空気感で自然に話すこと。`
+        `【最優先シチュエーション】\n${scene}\nこの場面の空気感・状況・制約に忠実に従って会話すること。`
+      );
+    }
+    if (relation) {
+      promptParts.push(
+        `【最優先：ユーザーとの関係性・距離感】\n${relation}\nこの関係性と距離感を厳守し、設定を超える親密さや馴れ馴れしさを勝手に出さないこと。`
       );
     }
     if (persona) {
       promptParts.push(
-        `【最優先キャラクター性格・口調】\n${persona}\nこの性格・口調・距離感を一貫して自然に演じること。`
+        `【最優先キャラクター性格・口調】\n${persona}\nこの性格・口調・態度を一貫して自然に演じること。`
       );
     }
     if (callName || fp) {
@@ -403,10 +422,10 @@
       promptParts.push(baseToneDirective);
     }
 
+    // In Free Mode, use an empty first_message so the agent waits silently for the user
+    // without breaking character or speaking unprompted on connect.
     const firstMessage = freeMode
-      ? callName
-        ? `[softly] ……${callName}、聞こえてる？`
-        : "[softly] ……聞こえてる？"
+      ? ""
       : scene
         ? callName
           ? `[whispers] ……ねえ、${callName}。聞こえてる？ ……すぐそばにいるから、このまま静かに話そ……`
@@ -419,11 +438,14 @@
       "[通話開始時の設定上書き（この指示自体には返答せず、直後から完全にこの設定で振る舞う）]",
     ];
     if (freeMode) {
-      ctxLines.push("- 自由モード：添い寝・就寝・既定の親密関係などの事前情報はすべてオフ。以下の指定のみに従う。");
+      ctxLines.push(
+        "- 自由モード：ユーザーへの好意・恋愛感情・甘やかし・従順さ・添い寝前提はすべてゼロ。以下の指定のみを厳守する。"
+      );
     } else {
       ctxLines.push("- 前提：常に耳元1〜5cmの静かなささやき声・息遣いを維持する。");
     }
     if (scene) ctxLines.push(`- 最優先シチュエーション：${scene}`);
+    if (relation) ctxLines.push(`- 最優先関係性・距離感：${relation}`);
     if (persona) ctxLines.push(`- 最優先キャラクター性格・口調：${persona}`);
     if (callName) ctxLines.push(`- ユーザーの呼び方：「${callName}」`);
     if (fp) ctxLines.push(`- 自分の一人称：「${fp}」`);
