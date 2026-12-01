@@ -20,6 +20,7 @@
   const SpatialVisualLib = window.YoruNeSpatialVisual;
   const AvatarStoreLib = window.YoruNeAvatarStore;
   const ReplyVarietyLib = window.YoruNeReplyVariety;
+  const GrokPromptLib = window.YoruNeGrokPrompt;
   const varietyDirector = ReplyVarietyLib ? new ReplyVarietyLib.ReplyVarietyDirector() : null;
   let recentAgentReplies = [];
   let recentPlayedClipIds = [];
@@ -147,6 +148,13 @@
   const userCallNameInput = document.getElementById("userCallNameInput");
   const aiFirstPersonInput = document.getElementById("aiFirstPersonInput");
   const customSetupBadge = document.getElementById("customSetupBadge");
+  const grokAppearanceInput = document.getElementById("grokAppearanceInput");
+  const grokStyleSelect = document.getElementById("grokStyleSelect");
+  const grokFramingSelect = document.getElementById("grokFramingSelect");
+  const grokAspectSelect = document.getElementById("grokAspectSelect");
+  const grokPromptOutput = document.getElementById("grokPromptOutput");
+  const grokPromptBadge = document.getElementById("grokPromptBadge");
+  const copyGrokPromptBtn = document.getElementById("copyGrokPromptBtn");
   const quickFillChips = Array.from(document.querySelectorAll(".quick-fill-chip"));
   const scenePresetSelect = document.getElementById("scenePresetSelect");
   const replyVarietySelect = document.getElementById("replyVarietySelect");
@@ -4630,15 +4638,36 @@
   }
 
   // Free-text Custom Situation, Relation, Persona, Naming & Free Mode Override
+  function updateGrokImaginePromptUi() {
+    if (!grokPromptOutput || !GrokPromptLib) return;
+    const result = GrokPromptLib.buildGrokImaginePrompt({
+      freeMode: state.freeMode,
+      customScene: state.customScene,
+      customRelation: state.customRelation,
+      customPersona: state.customPersona,
+      customAppearance: grokAppearanceInput ? grokAppearanceInput.value.trim() : "",
+      firstPerson: state.aiFirstPerson,
+      style: grokStyleSelect ? grokStyleSelect.value : "anime",
+      framing: grokFramingSelect ? grokFramingSelect.value : "bust_up",
+      aspect: grokAspectSelect ? grokAspectSelect.value : "1:1",
+    });
+    grokPromptOutput.value = result.prompt;
+    if (grokPromptBadge) {
+      grokPromptBadge.textContent = result.sanitizedCount > 0 ? "SFW調整済" : "アニメSFW";
+    }
+  }
+
   function updateCustomSetupBadge() {
-    if (!customSetupBadge) return;
-    const tags = [];
-    if (state.freeMode) tags.push("自由モード");
-    if ((state.customScene || "").trim()) tags.push("場面");
-    if ((state.customRelation || "").trim()) tags.push("関係");
-    if ((state.customPersona || "").trim()) tags.push("性格");
-    if ((state.userCallName || "").trim() || (state.aiFirstPerson || "").trim()) tags.push("呼称");
-    customSetupBadge.textContent = tags.length > 0 ? tags.join("·") : "既定";
+    if (customSetupBadge) {
+      const tags = [];
+      if (state.freeMode) tags.push("自由モード");
+      if ((state.customScene || "").trim()) tags.push("場面");
+      if ((state.customRelation || "").trim()) tags.push("関係");
+      if ((state.customPersona || "").trim()) tags.push("性格");
+      if ((state.userCallName || "").trim() || (state.aiFirstPerson || "").trim()) tags.push("呼称");
+      customSetupBadge.textContent = tags.length > 0 ? tags.join("·") : "既定";
+    }
+    updateGrokImaginePromptUi();
   }
 
   if (freeModeToggle) {
@@ -4729,6 +4758,62 @@
       updateCustomSetupBadge();
     });
   });
+
+  if (grokAppearanceInput) {
+    grokAppearanceInput.value = localStorage.getItem("binaural_grok_appearance_v1") || "";
+    grokAppearanceInput.addEventListener("input", () => {
+      localStorage.setItem("binaural_grok_appearance_v1", grokAppearanceInput.value.trim());
+      updateGrokImaginePromptUi();
+    });
+  }
+  if (grokStyleSelect) {
+    const savedStyle = localStorage.getItem("binaural_grok_style_v1");
+    if (savedStyle) grokStyleSelect.value = savedStyle;
+    grokStyleSelect.addEventListener("change", () => {
+      localStorage.setItem("binaural_grok_style_v1", grokStyleSelect.value);
+      updateGrokImaginePromptUi();
+    });
+  }
+  if (grokFramingSelect) {
+    const savedFraming = localStorage.getItem("binaural_grok_framing_v1");
+    if (savedFraming) grokFramingSelect.value = savedFraming;
+    grokFramingSelect.addEventListener("change", () => {
+      localStorage.setItem("binaural_grok_framing_v1", grokFramingSelect.value);
+      updateGrokImaginePromptUi();
+    });
+  }
+  if (grokAspectSelect) {
+    const savedAspect = localStorage.getItem("binaural_grok_aspect_v1");
+    if (savedAspect) grokAspectSelect.value = savedAspect;
+    grokAspectSelect.addEventListener("change", () => {
+      localStorage.setItem("binaural_grok_aspect_v1", grokAspectSelect.value);
+      updateGrokImaginePromptUi();
+    });
+  }
+  if (copyGrokPromptBtn && grokPromptOutput) {
+    copyGrokPromptBtn.addEventListener("click", async () => {
+      const text = grokPromptOutput.value || "";
+      if (!text) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          grokPromptOutput.focus();
+          grokPromptOutput.select();
+          document.execCommand("copy");
+        }
+        const orig = copyGrokPromptBtn.textContent;
+        copyGrokPromptBtn.textContent = "✓ コピーしました";
+        setTimeout(() => {
+          copyGrokPromptBtn.textContent = orig;
+        }, 1600);
+      } catch (_) {
+        grokPromptOutput.focus();
+        grokPromptOutput.select();
+        showError("自動コピーに失敗しました。テキスト欄を選択してコピーしてください。");
+      }
+    });
+  }
 
   updateCustomSetupBadge();
 

@@ -197,6 +197,39 @@
             <input id="userCallNameInput" class="clean-input" type="text" maxlength="40" placeholder="あなたの呼び方（例: 〇〇くん / きみ）" autocomplete="off" />
             <input id="aiFirstPersonInput" class="clean-input" type="text" maxlength="20" placeholder="AIの一人称（例: わたし / 僕 / 俺）" autocomplete="off" />
           </div>
+
+          <details id="grokPromptDetails" class="grok-prompt-details">
+            <summary>
+              <span>🎨 Grok Imagine 画像プロンプト（自動生成・アニメSFW）</span>
+              <span id="grokPromptBadge" class="tiny-badge">SFW</span>
+            </summary>
+            <div class="grok-prompt-body">
+              <input id="grokAppearanceInput" class="clean-input" type="text" maxlength="120" placeholder="外見メモ（任意・例: 黒髪ロング、メガネ、白シャツ）" autocomplete="off" />
+              <div class="grok-prompt-selects">
+                <select id="grokStyleSelect" class="mini-select" aria-label="画風">
+                  <option value="anime" selected>アニメ調（推奨）</option>
+                  <option value="semi_real">厚塗りアニメ</option>
+                  <option value="film_anime">映画アニメ風</option>
+                  <option value="photoreal">実写シネマ</option>
+                </select>
+                <select id="grokFramingSelect" class="mini-select" aria-label="構図">
+                  <option value="bust_up" selected>バストアップ</option>
+                  <option value="pov_close">主観POV</option>
+                  <option value="side_seat">隣席アングル</option>
+                </select>
+                <select id="grokAspectSelect" class="mini-select" aria-label="比率">
+                  <option value="1:1" selected>1:1（アイコン）</option>
+                  <option value="9:16">9:16（縦長）</option>
+                  <option value="16:9">16:9（横長）</option>
+                </select>
+              </div>
+              <textarea id="grokPromptOutput" class="grok-prompt-textarea" rows="4" readonly aria-label="Grok Imagine用プロンプト"></textarea>
+              <div class="grok-prompt-actions">
+                <button id="copyGrokPromptBtn" class="mini-btn accent" type="button">📋 プロンプトをコピー</button>
+                <a class="mini-btn ghost grok-open-link" href="https://grok.com/imagine" target="_blank" rel="noopener noreferrer">↗ Grok Imagine を開く</a>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -740,7 +773,7 @@
               <button id="sheetResetAvatarBtn" class="ghost-glass-btn" type="button">初期画像に戻す</button>
             </div>
             <div class="sheet-btn-row">
-              <button id="sheetReloadAppBtn" class="secondary-glass-btn" type="button">↻ 最新版を再読み込み（v32 · 保存データ保持）</button>
+              <button id="sheetReloadAppBtn" class="secondary-glass-btn" type="button">↻ 最新版を再読み込み（v33 · 保存データ保持）</button>
             </div>
           </div>
         </details>
@@ -748,12 +781,13 @@
     </div>
   </div>
 
-  <script src="./avatar_store.js?v=32"></script>
-  <script src="./spatial_visual.js?v=32"></script>
-  <script src="./asmr_director.js?v=32"></script>
-  <script src="./clip_recorder.js?v=32"></script>
-  <script src="./routines.js?v=32"></script>
-  <script src="./reply_variety.js?v=32"></script>
-  <script src="./app.js?v=32"></script>
+  <script src="./avatar_store.js?v=33"></script>
+  <script src="./spatial_visual.js?v=33"></script>
+  <script src="./asmr_director.js?v=33"></script>
+  <script src="./clip_recorder.js?v=33"></script>
+  <script src="./routines.js?v=33"></script>
+  <script src="./reply_variety.js?v=33"></script>
+  <script src="./grok_prompt.js?v=33"></script>
+  <script src="./app.js?v=33"></script>
 </body>
 </html>
