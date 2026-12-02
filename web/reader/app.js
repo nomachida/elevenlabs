@@ -12,7 +12,7 @@
   const KEY_API_FALLBACK = "binaural_el_api_key_v1";
   const KEY_VOICES = "yorune_reader_voices_v1";
   const KEY_VOICES_FALLBACK = "binaural_account_voices_v1";
-  const KEY_TTS_PREFS = "yorune_reader_tts_prefs_v1";
+  const KEY_TTS_PREFS = "yorune_reader_tts_prefs_v2";
   const KEY_BINAURAL = "yorune_reader_binaural_v1";
   const KEY_PLAYLISTS = "yorune_reader_playlists_v1";
 
@@ -1228,16 +1228,24 @@
     generatePlayBtn.textContent = "音声を生成中…";
     showStatus("ElevenLabs で音声を生成しています…", "info");
 
-    const modelId = modelSelect.value || "eleven_multilingual_v2";
-    const voiceSettings = {
-      stability: parseFloat(stabilitySlider.value),
-      similarity_boost: parseFloat(similaritySlider.value),
-      style: parseFloat(styleSlider.value),
-      use_speaker_boost: true,
-    };
-    const speed = parseFloat(speedSlider.value);
-    if (Number.isFinite(speed) && speed !== 1.0) {
-      voiceSettings.speed = speed;
+    const modelId = modelSelect.value || "eleven_v4";
+    const isV4OrV3 = modelId.startsWith("eleven_v4") || modelId.startsWith("eleven_v3");
+    const voiceSettings = isV4OrV3
+      ? {
+          stability: parseFloat(stabilitySlider.value),
+          similarity_boost: parseFloat(similaritySlider.value),
+        }
+      : {
+          stability: parseFloat(stabilitySlider.value),
+          similarity_boost: parseFloat(similaritySlider.value),
+          style: parseFloat(styleSlider.value),
+          use_speaker_boost: true,
+        };
+    if (!isV4OrV3) {
+      const speed = parseFloat(speedSlider.value);
+      if (Number.isFinite(speed) && speed !== 1.0) {
+        voiceSettings.speed = speed;
+      }
     }
 
     try {

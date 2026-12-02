@@ -69,9 +69,11 @@
               <div class="field-group">
                 <label for="modelSelect" class="field-label">モデル</label>
                 <select id="modelSelect" class="select-input">
-                  <option value="eleven_multilingual_v2">Multilingual v2（小説向け・安定/自然）</option>
-                  <option value="eleven_v3">Eleven v3（感情表現リッチ）</option>
-                  <option value="eleven_flash_v2_5">Flash v2.5（高速・低コスト）</option>
+                  <option value="eleven_v4" selected>Eleven v4（小説向け・最新/高表現）</option>
+                  <option value="eleven_v4_turbo">Eleven v4 Turbo（高速）</option>
+                  <option value="eleven_v3">Eleven v3</option>
+                  <option value="eleven_multilingual_v2">Multilingual v2</option>
+                  <option value="eleven_flash_v2_5">Flash v2.5（低コスト）</option>
                 </select>
               </div>
               <div class="slider-group">
@@ -313,6 +315,6 @@
   <audio id="iosKeepAliveAudio" playsinline loop preload="none" style="display:none;"></audio>
 
   <script src="../spatial_visual.js"></script>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>
