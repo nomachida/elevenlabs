@@ -1,0 +1,10 @@
+{
+  "name": "YoruNe Reader",
+  "short_name": "YoruNe Reader",
+  "description": "ElevenLabs TTS 疑似バイノーラル・ゼロ距離 小説リーダー＆プレイリスト再生アプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "orientation": "portrait"
+}

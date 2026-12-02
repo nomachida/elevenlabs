@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="YoruNe Reader" />
+  <meta name="theme-color" content="#05060a" />
+  <title>YoruNe Reader — 疑似バイノーラル小説リーダー</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">YoruNe Reader</span>
+      </div>
+      <div class="top-actions">
+        <button id="zeroQuickBadge" class="pill-toggle" type="button" title="ゼロ距離モード切替">
+          ゼロ距離
+        </button>
+        <button id="openSettingsBtn" class="icon-btn" type="button" aria-label="設定">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <!-- Global Status / Error Banner -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Scrollable Tab Views -->
+    <main class="main-content">
+      <!-- TAB 1: Generate TTS -->
+      <section id="tabGenerate" class="tab-panel active" aria-label="よみあげ">
+        <div class="card">
+          <div class="field-row">
+            <label for="voiceSelect" class="field-label">ボイス</label>
+            <button id="syncVoicesInlineBtn" class="text-btn" type="button">同期</button>
+          </div>
+          <select id="voiceSelect" class="select-input">
+            <option value="">APIキーを設定してボイスを同期してください</option>
+          </select>
+
+          <div class="field-row" style="margin-top: 14px;">
+            <label for="ttsTextInput" class="field-label">読み上げるテキスト</label>
+            <span id="charCountLabel" class="muted-meta">0 文字</span>
+          </div>
+          <textarea
+            id="ttsTextInput"
+            class="text-area"
+            rows="8"
+            placeholder="ここに小説の本文を貼り付けるか入力してください…"
+          ></textarea>
+
+          <div class="action-row">
+            <button id="clearTextBtn" class="btn-secondary" type="button">クリア</button>
+            <button id="generatePlayBtn" class="btn-primary flex-1" type="button">
+              生成して再生
+            </button>
+          </div>
+
+          <details class="sub-details">
+            <summary>読み上げ詳細設定</summary>
+            <div class="details-body">
+              <div class="field-group">
+                <label for="modelSelect" class="field-label">モデル</label>
+                <select id="modelSelect" class="select-input">
+                  <option value="eleven_multilingual_v2">Multilingual v2（小説向け・安定/自然）</option>
+                  <option value="eleven_v3">Eleven v3（感情表現リッチ）</option>
+                  <option value="eleven_flash_v2_5">Flash v2.5（高速・低コスト）</option>
+                </select>
+              </div>
+              <div class="slider-group">
+                <div class="field-row">
+                  <label for="stabilitySlider" class="field-label">安定性 (Stability)</label>
+                  <span id="stabilityVal" class="muted-meta">0.50</span>
+                </div>
+                <input id="stabilitySlider" type="range" min="0" max="1" step="0.05" value="0.50" />
+              </div>
+              <div class="slider-group">
+                <div class="field-row">
+                  <label for="similaritySlider" class="field-label">声の再現度 (Similarity)</label>
+                  <span id="similarityVal" class="muted-meta">0.75</span>
+                </div>
+                <input id="similaritySlider" type="range" min="0" max="1" step="0.05" value="0.75" />
+              </div>
+              <div class="slider-group">
+                <div class="field-row">
+                  <label for="styleSlider" class="field-label">抑揚 (Style)</label>
+                  <span id="styleVal" class="muted-meta">0.15</span>
+                </div>
+                <input id="styleSlider" type="range" min="0" max="1" step="0.05" value="0.15" />
+              </div>
+              <div class="slider-group">
+                <div class="field-row">
+                  <label for="speedSlider" class="field-label">読み上げ速度 (Speed)</label>
+                  <span id="speedVal" class="muted-meta">1.00x</span>
+                </div>
+                <input id="speedSlider" type="range" min="0.7" max="1.2" step="0.05" value="1.00" />
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- TAB 2: ElevenLabs History -->
+      <section id="tabHistory" class="tab-panel" aria-label="履歴">
+        <div class="toolbar">
+          <button id="playAllHistoryBtn" class="btn-primary btn-sm" type="button">▶ すべて再生</button>
+          <button id="refreshHistoryBtn" class="btn-secondary btn-sm" type="button">↻ 更新</button>
+        </div>
+        <div class="filter-row">
+          <input id="historySearchInput" class="text-input flex-1" type="search" placeholder="本文・ボイス名で絞り込み…" />
+          <select id="historyVoiceFilter" class="select-input compact-select">
+            <option value="">全ボイス</option>
+          </select>
+        </div>
+        <div id="historyMeta" class="muted-meta section-meta"></div>
+        <div id="historyList" class="track-list"></div>
+        <button id="loadMoreHistoryBtn" class="btn-secondary full-width hidden" type="button">
+          さらに履歴を読み込む
+        </button>
+      </section>
+
+      <!-- TAB 3: Playlists -->
+      <section id="tabPlaylists" class="tab-panel" aria-label="プレイリスト">
+        <div class="card compact-card">
+          <div class="action-row" style="margin-top: 0;">
+            <input id="newPlaylistNameInput" class="text-input flex-1" type="text" placeholder="新しいプレイリスト名…" maxlength="60" />
+            <button id="createPlaylistBtn" class="btn-primary btn-sm" type="button">作成</button>
+          </div>
+        </div>
+        <div id="playlistContainer" class="playlist-list"></div>
+      </section>
+    </main>
+
+    <!-- Docked Binaural Mini Player -->
+    <section class="player-dock" aria-label="プレイヤー">
+      <!-- Expandable Spatial & Binaural Drawer -->
+      <div id="spatialDrawer" class="spatial-drawer hidden">
+        <div class="drawer-header">
+          <span class="drawer-title">疑似バイノーラル / 空間設定</span>
+          <span id="spatialPosLabel" class="muted-meta">左耳のすぐそば</span>
+        </div>
+
+        <div class="spatial-top-grid">
+          <!-- Interactive 2D Head/Ear Pad -->
+          <div id="spatialPad" class="spatial-pad" aria-label="音源位置パッド">
+            <div class="pad-ring pad-ring-outer"></div>
+            <div class="pad-ring pad-ring-inner"></div>
+            <div class="pad-head" aria-hidden="true"></div>
+            <span class="pad-label pad-l">L</span>
+            <span class="pad-label pad-r">R</span>
+            <span class="pad-label pad-f">前</span>
+            <span class="pad-label pad-b">後</span>
+            <div id="spatialOrb" class="spatial-orb"></div>
+          </div>
+
+          <!-- Quick Mode Buttons -->
+          <div class="mode-grid">
+            <button class="mode-chip" data-mode="zero-drift" type="button">ゼロ距離ドリフト</button>
+            <button class="mode-chip" data-mode="left" type="button">左耳</button>
+            <button class="mode-chip" data-mode="right" type="button">右耳</button>
+            <button class="mode-chip" data-mode="drift" type="button">左右ドリフト</button>
+            <button class="mode-chip" data-mode="behind" type="button">うしろ</button>
+            <button class="mode-chip" data-mode="center" type="button">正面</button>
+          </div>
+        </div>
+
+        <div class="drawer-controls">
+          <label class="switch-row">
+            <span>ゼロ距離モード（耳元密着・低域＆息づかい強調）</span>
+            <input id="zeroDistanceToggle" type="checkbox" checked />
+          </label>
+
+          <div class="slider-group">
+            <div class="field-row">
+              <label for="binauralDepthSlider" class="field-label">バイノーラル強度</label>
+              <span id="binauralDepthVal" class="muted-meta">90%</span>
+            </div>
+            <input id="binauralDepthSlider" type="range" min="0" max="1" step="0.05" value="0.90" />
+          </div>
+
+          <div class="slider-group">
+            <div class="field-row">
+              <label for="proximitySlider" class="field-label">近接感 (Proximity)</label>
+              <span id="proximityVal" class="muted-meta">95%</span>
+            </div>
+            <input id="proximitySlider" type="range" min="0" max="1.2" step="0.05" value="0.95" />
+          </div>
+
+          <div class="slider-group">
+            <div class="field-row">
+              <label for="reverbSlider" class="field-label">部屋の響き (Reverb)</label>
+              <span id="reverbVal" class="muted-meta">8%</span>
+            </div>
+            <input id="reverbSlider" type="range" min="0" max="0.5" step="0.02" value="0.08" />
+          </div>
+
+          <div class="slider-group">
+            <div class="field-row">
+              <label for="volumeSlider" class="field-label">音量</label>
+              <span id="volumeVal" class="muted-meta">100%</span>
+            </div>
+            <input id="volumeSlider" type="range" min="0.1" max="1.5" step="0.05" value="1.0" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Now-Playing Bar -->
+      <div class="player-bar">
+        <div class="now-playing-info">
+          <div id="nowPlayingTitle" class="now-title">再生中の音声はありません</div>
+          <div id="nowPlayingSub" class="now-sub">履歴またはテキストから再生</div>
+        </div>
+        <button id="toggleSpatialBtn" class="pill-btn" type="button" aria-expanded="false">
+          🎧 空間
+        </button>
+      </div>
+
+      <div class="seek-row">
+        <span id="currentTimeLabel" class="time-label">0:00</span>
+        <input id="seekSlider" class="seek-slider" type="range" min="0" max="100" step="0.1" value="0" disabled />
+        <span id="durationLabel" class="time-label">0:00</span>
+      </div>
+
+      <div class="transport-row">
+        <button id="repeatModeBtn" class="icon-btn sm-icon" type="button" title="リピート切替">🔁</button>
+        <button id="prevTrackBtn" class="icon-btn" type="button" aria-label="前へ">⏮</button>
+        <button id="playPauseBtn" class="play-main-btn" type="button" aria-label="再生/一時停止">▶</button>
+        <button id="nextTrackBtn" class="icon-btn" type="button" aria-label="次へ">⏭</button>
+        <span id="queueCounter" class="queue-counter">- / -</span>
+      </div>
+    </section>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <button class="nav-btn active" data-tab="tabGenerate" type="button">
+        <span class="nav-icon">✍</span>
+        <span class="nav-label">よみあげ</span>
+      </button>
+      <button class="nav-btn" data-tab="tabHistory" type="button">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">履歴</span>
+      </button>
+      <button class="nav-btn" data-tab="tabPlaylists" type="button">
+        <span class="nav-icon">🎵</span>
+        <span class="nav-label">プレイリスト</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="settingsTitle">設定</h2>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="apiKeyInput" class="field-label">ElevenLabs API Key</label>
+          <input id="apiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="sk_..." />
+          <p class="help-text">
+            この端末のブラウザ内にのみ保存されます（YoruNe 本体のキーがある場合は自動引き継ぎ）。<br />
+            必要な権限：<code>voices_read</code> / <code>text_to_speech</code> / <code>history_read</code>
+          </p>
+        </div>
+        <div class="action-row">
+          <button id="saveApiKeyBtn" class="btn-primary flex-1" type="button">保存して同期</button>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="field-group">
+          <div class="field-row">
+            <span class="field-label">音声キャッシュ (IndexedDB)</span>
+            <span id="cacheInfoLabel" class="muted-meta">確認中…</span>
+          </div>
+          <p class="help-text">一度再生した履歴音声を端末にキャッシュし、2回目以降の再生を高速化します。</p>
+          <button id="clearCacheBtn" class="btn-secondary full-width" type="button">音声キャッシュをクリア</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add to Playlist Modal -->
+  <div id="addToPlaylistModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addPlTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="addPlTitle">プレイリストに追加</h2>
+        <button id="closeAddPlBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="addPlTrackPreview" class="preview-snippet"></div>
+        <div id="addPlList" class="add-pl-list"></div>
+        <div class="action-row" style="margin-top: 12px;">
+          <input id="quickNewPlInput" class="text-input flex-1" type="text" placeholder="新規プレイリストを作って追加…" maxlength="60" />
+          <button id="quickCreateAddPlBtn" class="btn-primary btn-sm" type="button">作成＆追加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Silent keepalive audio element for iOS Safari lock-screen playback stability -->
+  <audio id="iosKeepAliveAudio" playsinline loop preload="none" style="display:none;"></audio>
+
+  <script src="../spatial_visual.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
