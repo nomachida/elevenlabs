@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#05060a" />
   <title>YoruNe Reader — 疑似バイノーラル小説リーダー</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -128,7 +128,35 @@
         </button>
       </section>
 
-      <!-- TAB 3: Playlists -->
+      <!-- TAB 3: Local Files -->
+      <section id="tabLocal" class="tab-panel" aria-label="ローカル">
+        <div class="card compact-card">
+          <div class="local-import-row">
+            <label for="localFileInput" id="importLocalBtn" class="btn-primary flex-1 local-import-label">
+              ＋ ファイルから読み込む
+            </label>
+            <input
+              id="localFileInput"
+              class="sr-only"
+              type="file"
+              accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.oga,.opus,.flac,.webm,.caf,.aiff,.aif,.mp4"
+              multiple
+            />
+          </div>
+          <p class="help-text">
+            iPhoneの「ファイル」から MP3 / M4A / WAV 等を選んで追加（複数選択OK・APIキー不要・端末内に保存）
+          </p>
+        </div>
+
+        <div class="toolbar">
+          <button id="playAllLocalBtn" class="btn-primary btn-sm" type="button">▶ すべて再生</button>
+          <input id="localSearchInput" class="text-input flex-1" type="search" placeholder="ファイル名で絞り込み…" />
+        </div>
+        <div id="localMeta" class="muted-meta section-meta"></div>
+        <div id="localList" class="track-list"></div>
+      </section>
+
+      <!-- TAB 4: Playlists -->
       <section id="tabPlaylists" class="tab-panel" aria-label="プレイリスト">
         <div class="card compact-card">
           <div class="action-row" style="margin-top: 0;">
@@ -217,7 +245,7 @@
       <div class="player-bar">
         <div class="now-playing-info">
           <div id="nowPlayingTitle" class="now-title">再生中の音声はありません</div>
-          <div id="nowPlayingSub" class="now-sub">履歴またはテキストから再生</div>
+          <div id="nowPlayingSub" class="now-sub">履歴・ローカル・テキストから再生</div>
         </div>
         <button id="toggleSpatialBtn" class="pill-btn" type="button" aria-expanded="false">
           🎧 空間
@@ -248,6 +276,10 @@
       <button class="nav-btn" data-tab="tabHistory" type="button">
         <span class="nav-icon">📚</span>
         <span class="nav-label">履歴</span>
+      </button>
+      <button class="nav-btn" data-tab="tabLocal" type="button">
+        <span class="nav-icon">📁</span>
+        <span class="nav-label">ローカル</span>
       </button>
       <button class="nav-btn" data-tab="tabPlaylists" type="button">
         <span class="nav-icon">🎵</span>
@@ -283,8 +315,19 @@
             <span class="field-label">音声キャッシュ (IndexedDB)</span>
             <span id="cacheInfoLabel" class="muted-meta">確認中…</span>
           </div>
-          <p class="help-text">一度再生した履歴音声を端末にキャッシュし、2回目以降の再生を高速化します。</p>
+          <p class="help-text">一度再生した履歴音声を端末にキャッシュし、2回目以降の再生を高速化します（ローカル音声は消えません）。</p>
           <button id="clearCacheBtn" class="btn-secondary full-width" type="button">音声キャッシュをクリア</button>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="field-group">
+          <div class="field-row">
+            <span class="field-label">ローカル音声 (IndexedDB)</span>
+            <span id="localStorageInfoLabel" class="muted-meta">確認中…</span>
+          </div>
+          <p class="help-text">「ファイル」から読み込んだ音声は端末内にのみ保存されます。</p>
+          <button id="clearLocalAudioBtn" class="btn-secondary full-width danger-btn" type="button">ローカル音声をすべて削除</button>
         </div>
 
         <hr class="divider" />
@@ -315,6 +358,7 @@
   <audio id="iosKeepAliveAudio" playsinline loop preload="none" style="display:none;"></audio>
 
   <script src="../spatial_visual.js"></script>
-  <script src="./app.js?v=2"></script>
+  <script src="./local_files.js?v=3"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>

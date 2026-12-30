@@ -6,6 +6,7 @@
   "use strict";
 
   const SpatialVisualLib = window.YoruNeSpatialVisual || null;
+  const LocalFilesLib = window.YoruNeLocalFiles || null;
 
   // --- Storage Keys ---
   const KEY_API = "yorune_reader_api_key_v1";
@@ -15,10 +16,13 @@
   const KEY_TTS_PREFS = "yorune_reader_tts_prefs_v2";
   const KEY_BINAURAL = "yorune_reader_binaural_v1";
   const KEY_PLAYLISTS = "yorune_reader_playlists_v1";
+  const KEY_LOCAL_TRACKS = "yorune_reader_local_tracks_v1";
 
-  // --- IndexedDB Audio Cache ---
+  // --- IndexedDB Audio Cache & Local Audio Storage ---
   const IDB_NAME = "yorune_reader_audio_v1";
+  const IDB_VERSION = 2;
   const IDB_STORE = "audio_blobs";
+  const IDB_LOCAL_STORE = "local_audio_blobs";
   let idbPromise = null;
 
   function openAudioDb() {
@@ -28,11 +32,14 @@
         resolve(null);
         return;
       }
-      const req = indexedDB.open(IDB_NAME, 1);
+      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) {
           db.createObjectStore(IDB_STORE, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(IDB_LOCAL_STORE)) {
+          db.createObjectStore(IDB_LOCAL_STORE, { keyPath: "id" });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -80,11 +87,87 @@
     });
   }
 
+  async function getLocalAudio(id) {
+    const db = await openAudioDb();
+    if (!db || !id || !db.objectStoreNames.contains(IDB_LOCAL_STORE)) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_LOCAL_STORE, "readonly");
+        const req = tx.objectStore(IDB_LOCAL_STORE).get(id);
+        req.onsuccess = () => resolve(req.result ? req.result.buffer : null);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function putLocalAudio(id, arrayBuffer) {
+    const db = await openAudioDb();
+    if (!db || !id || !arrayBuffer) {
+      throw new Error("ブラウザのローカル保存領域 (IndexedDB) を利用できません");
+    }
+    const copy = arrayBuffer.slice(0);
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(IDB_LOCAL_STORE, "readwrite");
+        tx.objectStore(IDB_LOCAL_STORE).put({
+          id,
+          buffer: copy,
+          bytes: copy.byteLength,
+          savedAt: Date.now(),
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error("保存に失敗しました"));
+        tx.onabort = () => reject(tx.error || new Error("保存が中断されました"));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  async function deleteLocalAudio(id) {
+    const db = await openAudioDb();
+    if (!db || !id || !db.objectStoreNames.contains(IDB_LOCAL_STORE)) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_LOCAL_STORE, "readwrite");
+        tx.objectStore(IDB_LOCAL_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (_) {
+        resolve();
+      }
+    });
+  }
+
+  async function clearAllLocalAudio() {
+    const db = await openAudioDb();
+    if (db && db.objectStoreNames.contains(IDB_LOCAL_STORE)) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_LOCAL_STORE, "readwrite");
+          tx.objectStore(IDB_LOCAL_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+    localTracks = [];
+    saveLocalTracks();
+    await refreshCacheStats();
+    renderLocalList();
+  }
+
   async function refreshCacheStats() {
     const db = await openAudioDb();
     cachedAudioIds.clear();
     let totalBytes = 0;
     let count = 0;
+    let localBytes = 0;
+    let localCount = 0;
     if (db) {
       await new Promise((resolve) => {
         try {
@@ -106,10 +189,36 @@
           resolve();
         }
       });
+
+      if (db.objectStoreNames.contains(IDB_LOCAL_STORE)) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IDB_LOCAL_STORE, "readonly");
+            const req = tx.objectStore(IDB_LOCAL_STORE).openCursor();
+            req.onsuccess = (e) => {
+              const cursor = e.target.result;
+              if (cursor) {
+                localBytes += cursor.value.bytes || (cursor.value.buffer ? cursor.value.buffer.byteLength : 0);
+                localCount += 1;
+                cursor.continue();
+              } else {
+                resolve();
+              }
+            };
+            req.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
     }
     if (cacheInfoLabel) {
       const mb = (totalBytes / (1024 * 1024)).toFixed(1);
       cacheInfoLabel.textContent = `${count} 件 / ${mb} MB`;
+    }
+    if (localStorageInfoLabel) {
+      const mb = (localBytes / (1024 * 1024)).toFixed(1);
+      localStorageInfoLabel.textContent = `${localCount} 件 / ${mb} MB`;
     }
   }
 
@@ -141,6 +250,8 @@
   const saveApiKeyBtn = document.getElementById("saveApiKeyBtn");
   const cacheInfoLabel = document.getElementById("cacheInfoLabel");
   const clearCacheBtn = document.getElementById("clearCacheBtn");
+  const localStorageInfoLabel = document.getElementById("localStorageInfoLabel");
+  const clearLocalAudioBtn = document.getElementById("clearLocalAudioBtn");
 
   // Generate Tab
   const voiceSelect = document.getElementById("voiceSelect");
@@ -167,6 +278,13 @@
   const historyMeta = document.getElementById("historyMeta");
   const historyList = document.getElementById("historyList");
   const loadMoreHistoryBtn = document.getElementById("loadMoreHistoryBtn");
+
+  // Local Files Tab
+  const localFileInput = document.getElementById("localFileInput");
+  const playAllLocalBtn = document.getElementById("playAllLocalBtn");
+  const localSearchInput = document.getElementById("localSearchInput");
+  const localMeta = document.getElementById("localMeta");
+  const localList = document.getElementById("localList");
 
   // Playlist Tab
   const newPlaylistNameInput = document.getElementById("newPlaylistNameInput");
@@ -220,6 +338,7 @@
   let historyHasMore = false;
   let historyLastId = null;
   let historyLoadedOnce = false;
+  let localTracks = [];
   let playlists = [];
   let expandedPlaylistId = null;
   let pendingAddTrack = null;
@@ -897,12 +1016,17 @@
     const track = player.queue[player.index] || null;
     if (track) {
       nowPlayingTitle.textContent = shortTitle(track.text, 48);
-      nowPlayingSub.textContent = player.isLoading
-        ? "音声を読み込み中…"
-        : `${track.voice_name || "ElevenLabs"} ${track.date_unix ? "・" + formatDateUnix(track.date_unix) : ""}`;
+      if (player.isLoading) {
+        nowPlayingSub.textContent = "音声を読み込み中…";
+      } else if (isLocalTrack(track)) {
+        const sizeLabel = track.bytes ? ` ・ ${formatBytes(track.bytes)}` : "";
+        nowPlayingSub.textContent = `${track.voice_name || "ローカル音声"}${sizeLabel}`;
+      } else {
+        nowPlayingSub.textContent = `${track.voice_name || "ElevenLabs"} ${track.date_unix ? "・" + formatDateUnix(track.date_unix) : ""}`;
+      }
     } else {
       nowPlayingTitle.textContent = "再生中の音声はありません";
-      nowPlayingSub.textContent = "履歴またはテキストから再生";
+      nowPlayingSub.textContent = "履歴・ローカル・テキストから再生";
     }
 
     playPauseBtn.textContent = player.isLoading ? "…" : player.isPlaying ? "⏸" : "▶";
@@ -999,12 +1123,21 @@
     try {
       let arrayBuf = preloadedArrayBuffer;
       if (!arrayBuf) {
-        arrayBuf = await fetchHistoryAudio(track.history_item_id);
+        arrayBuf = await resolveTrackAudioBuffer(track);
       }
       if (token !== player.playToken) return;
 
       // decodeAudioData detaches the ArrayBuffer on Safari, so pass a copy
-      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      let decoded;
+      try {
+        decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      } catch (_) {
+        throw new Error(
+          isLocalTrack(track)
+            ? "この音声形式はブラウザでデコードできませんでした（MP3 / M4A / WAV をお試しください）"
+            : "音声データのデコードに失敗しました"
+        );
+      }
       if (token !== player.playToken) return;
 
       player.buffer = decoded;
@@ -1186,6 +1319,38 @@
       loadMoreHistoryBtn.disabled = false;
       loadMoreHistoryBtn.textContent = "さらに履歴を読み込む";
     }
+  }
+
+  function isLocalTrack(trackOrId) {
+    if (LocalFilesLib && LocalFilesLib.isLocalTrack) {
+      return LocalFilesLib.isLocalTrack(trackOrId);
+    }
+    if (!trackOrId) return false;
+    if (typeof trackOrId === "string") return trackOrId.startsWith("local_file_");
+    return trackOrId.source === "local" || String(trackOrId.history_item_id || "").startsWith("local_file_");
+  }
+
+  function formatBytes(bytes) {
+    if (LocalFilesLib && LocalFilesLib.formatBytes) {
+      return LocalFilesLib.formatBytes(bytes);
+    }
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function resolveTrackAudioBuffer(track) {
+    if (!track || !track.history_item_id) {
+      throw new Error("トラック情報が不正です");
+    }
+    if (isLocalTrack(track)) {
+      const localBuf = await getLocalAudio(track.history_item_id);
+      if (!localBuf) {
+        throw new Error("ローカル音声データが見つかりません（削除済みの可能性があります）");
+      }
+      return localBuf;
+    }
+    return fetchHistoryAudio(track.history_item_id);
   }
 
   async function fetchHistoryAudio(historyItemId) {
@@ -1483,6 +1648,216 @@
     });
   }
 
+  // --- Local Audio Files ---
+  function loadLocalTracks() {
+    try {
+      const raw = localStorage.getItem(KEY_LOCAL_TRACKS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      localTracks =
+        LocalFilesLib && LocalFilesLib.normalizeStoredLocalTracks
+          ? LocalFilesLib.normalizeStoredLocalTracks(parsed)
+          : Array.isArray(parsed)
+            ? parsed
+            : [];
+    } catch (_) {
+      localTracks = [];
+    }
+  }
+
+  function saveLocalTracks() {
+    try {
+      localStorage.setItem(KEY_LOCAL_TRACKS, JSON.stringify(localTracks));
+    } catch (_) {}
+  }
+
+  function getFilteredLocalTracks() {
+    const q = (localSearchInput?.value || "").trim().toLowerCase();
+    if (!q) return localTracks;
+    return localTracks.filter((item) => {
+      const hay = `${item.text} ${item.file_name || ""} ${item.format_label || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  async function importLocalFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+
+    // Unlock AudioContext during file selection gesture where possible
+    ensureAudioContext();
+
+    const sorted =
+      LocalFilesLib && LocalFilesLib.sortFilesNaturally
+        ? LocalFilesLib.sortFilesNaturally(fileList)
+        : Array.from(fileList);
+
+    showStatus(`${sorted.length} 件のファイルを読み込み中…`, "info");
+
+    const imported = [];
+    let skipped = 0;
+    let quotaError = false;
+
+    for (let i = 0; i < sorted.length; i++) {
+      const file = sorted[i];
+      const supported =
+        LocalFilesLib && LocalFilesLib.isSupportedAudioFile
+          ? LocalFilesLib.isSupportedAudioFile(file)
+          : Boolean(file && file.size > 0);
+      if (!supported) {
+        skipped += 1;
+        continue;
+      }
+
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        if (!arrayBuf || arrayBuf.byteLength === 0) {
+          skipped += 1;
+          continue;
+        }
+        const meta =
+          LocalFilesLib && LocalFilesLib.createLocalTrackMeta
+            ? LocalFilesLib.createLocalTrackMeta(file, { nowMs: Date.now() + i })
+            : {
+                history_item_id: `local_file_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+                source: "local",
+                text: file.name || "ローカル音声",
+                file_name: file.name || "",
+                mime_type: file.type || "",
+                format_label: "AUDIO",
+                voice_id: "local",
+                voice_name: "ローカル音声",
+                bytes: arrayBuf.byteLength,
+                date_unix: Math.floor(Date.now() / 1000),
+              };
+        meta.bytes = arrayBuf.byteLength;
+        await putLocalAudio(meta.history_item_id, arrayBuf);
+        imported.push(meta);
+      } catch (err) {
+        if (err && (err.name === "QuotaExceededError" || /quota/i.test(String(err.message || "")))) {
+          quotaError = true;
+          break;
+        }
+        skipped += 1;
+      }
+    }
+
+    if (imported.length > 0) {
+      localTracks = [...imported, ...localTracks];
+      saveLocalTracks();
+      await refreshCacheStats();
+      renderLocalList();
+    }
+
+    if (quotaError) {
+      showStatus(
+        imported.length > 0
+          ? `${imported.length} 件を読み込みましたが、端末の保存容量が不足して残りを保存できませんでした`
+          : "端末の保存容量が不足しているため保存できませんでした",
+        "error",
+        6000
+      );
+    } else if (imported.length > 0) {
+      const skipMsg = skipped > 0 ? `（${skipped}件は未対応形式のためスキップ）` : "";
+      showStatus(`✓ ${imported.length} 件のローカル音声を読み込みました${skipMsg}`, "ok", 3200);
+    } else {
+      showStatus("読み込める音声ファイルがありませんでした（MP3 / M4A / WAV 等を選択してください）", "error", 4500);
+    }
+  }
+
+  async function removeLocalTrack(trackId) {
+    const target = localTracks.find((t) => t.history_item_id === trackId);
+    if (!target) return;
+    if (!confirm(`ローカル音声「${target.text}」を削除しますか？`)) return;
+    await deleteLocalAudio(trackId);
+    localTracks = localTracks.filter((t) => t.history_item_id !== trackId);
+    saveLocalTracks();
+    await refreshCacheStats();
+    renderLocalList();
+    showStatus("✓ ローカル音声を削除しました", "ok", 2200);
+  }
+
+  function renderLocalList() {
+    if (!localList) return;
+    const filtered = getFilteredLocalTracks();
+    const totalBytes = localTracks.reduce((sum, t) => sum + (t.bytes || 0), 0);
+
+    if (localMeta) {
+      localMeta.textContent =
+        localTracks.length > 0
+          ? `表示中: ${filtered.length} 件 / 合計: ${localTracks.length} 件 (${formatBytes(totalBytes)})`
+          : "";
+    }
+
+    localList.innerHTML = "";
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent =
+        localTracks.length === 0
+          ? "ローカル音声はまだありません。上の「＋ ファイルから読み込む」から iPhone の「ファイル」内の MP3 / M4A / WAV 等を選択できます。"
+          : "検索条件に一致するローカル音声がありません";
+      localList.appendChild(empty);
+      return;
+    }
+
+    const activeId = player.queue[player.index]?.history_item_id || "";
+    filtered.forEach((item, idx) => {
+      const card = document.createElement("div");
+      card.className = "track-card" + (item.history_item_id === activeId ? " playing" : "");
+      card.dataset.id = item.history_item_id;
+
+      const mainBtn = document.createElement("button");
+      mainBtn.type = "button";
+      mainBtn.className = "track-main";
+      mainBtn.onclick = () => startQueue(filtered, idx);
+
+      const textEl = document.createElement("div");
+      textEl.className = "track-text";
+      textEl.textContent = item.text || item.file_name || "(無題のローカル音声)";
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "track-meta";
+
+      const localBadge = document.createElement("span");
+      localBadge.className = "badge local";
+      localBadge.textContent = item.format_label || "LOCAL";
+      metaEl.appendChild(localBadge);
+
+      const infoSpan = document.createElement("span");
+      const parts = [];
+      if (item.bytes) parts.push(formatBytes(item.bytes));
+      if (item.date_unix) parts.push(formatDateUnix(item.date_unix));
+      infoSpan.textContent = parts.join(" ・ ");
+      metaEl.appendChild(infoSpan);
+
+      mainBtn.appendChild(textEl);
+      mainBtn.appendChild(metaEl);
+
+      const actions = document.createElement("div");
+      actions.className = "track-actions";
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "mini-action-btn";
+      addBtn.textContent = "＋";
+      addBtn.title = "プレイリストに追加";
+      addBtn.onclick = () => openAddToPlaylistModal(item);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mini-action-btn danger";
+      delBtn.textContent = "✕";
+      delBtn.title = "削除";
+      delBtn.onclick = () => removeLocalTrack(item.history_item_id);
+
+      actions.appendChild(addBtn);
+      actions.appendChild(delBtn);
+
+      card.appendChild(mainBtn);
+      card.appendChild(actions);
+      localList.appendChild(card);
+    });
+  }
+
   // --- Playlists ---
   function loadPlaylists() {
     try {
@@ -1520,10 +1895,14 @@
     if (!pl || !track) return false;
     pl.items.push({
       history_item_id: track.history_item_id,
+      source: isLocalTrack(track) ? "local" : "elevenlabs",
       text: track.text || "",
       voice_name: track.voice_name || "",
       voice_id: track.voice_id || "",
       date_unix: track.date_unix || 0,
+      file_name: track.file_name || "",
+      format_label: track.format_label || "",
+      bytes: track.bytes || 0,
     });
     savePlaylists();
     renderPlaylists();
@@ -1606,7 +1985,7 @@
           const empty = document.createElement("div");
           empty.className = "muted-meta";
           empty.style.padding = "8px 4px";
-          empty.textContent = "履歴タブの「＋」ボタンから音声を追加してください。";
+          empty.textContent = "履歴・ローカルタブの「＋」ボタンから音声を追加してください。";
           body.appendChild(empty);
         } else {
           pl.items.forEach((item, idx) => {
@@ -1625,7 +2004,17 @@
 
             const mEl = document.createElement("div");
             mEl.className = "track-meta";
-            mEl.textContent = `${item.voice_name || "Voice"} ${item.date_unix ? "・" + formatDateUnix(item.date_unix) : ""}`;
+            if (isLocalTrack(item)) {
+              const lBadge = document.createElement("span");
+              lBadge.className = "badge local";
+              lBadge.textContent = item.format_label || "ローカル";
+              mEl.appendChild(lBadge);
+            }
+            const mText = document.createElement("span");
+            mText.textContent = isLocalTrack(item)
+              ? `${item.bytes ? formatBytes(item.bytes) : "ローカル音声"}${item.date_unix ? " ・ " + formatDateUnix(item.date_unix) : ""}`
+              : `${item.voice_name || "Voice"} ${item.date_unix ? "・" + formatDateUnix(item.date_unix) : ""}`;
+            mEl.appendChild(mText);
 
             mainBtn.appendChild(tEl);
             mainBtn.appendChild(mEl);
@@ -1822,6 +2211,46 @@
     await clearAudioCache();
     showStatus("✓ 音声キャッシュをクリアしました", "ok", 2200);
   });
+
+  if (clearLocalAudioBtn) {
+    clearLocalAudioBtn.addEventListener("click", async () => {
+      if (localTracks.length === 0) {
+        showStatus("削除するローカル音声はありません", "info", 2000);
+        return;
+      }
+      if (!confirm(`保存されているローカル音声（${localTracks.length}件）をすべて削除しますか？`)) {
+        return;
+      }
+      await clearAllLocalAudio();
+      showStatus("✓ ローカル音声をすべて削除しました", "ok", 2400);
+    });
+  }
+
+  // Local Files Tab
+  if (localFileInput) {
+    localFileInput.addEventListener("change", async (e) => {
+      const files = e.target.files;
+      if (files && files.length > 0) {
+        await importLocalFiles(files);
+      }
+      localFileInput.value = "";
+    });
+  }
+
+  if (localSearchInput) {
+    localSearchInput.addEventListener("input", renderLocalList);
+  }
+
+  if (playAllLocalBtn) {
+    playAllLocalBtn.addEventListener("click", () => {
+      const filtered = getFilteredLocalTracks();
+      if (filtered.length === 0) {
+        showStatus("再生できるローカル音声がありません", "error", 2500);
+        return;
+      }
+      startQueue(filtered, 0);
+    });
+  }
 
   // Generate Tab
   ttsTextInput.addEventListener("input", () => {
@@ -2020,6 +2449,7 @@
   async function init() {
     apiKey = localStorage.getItem(KEY_API) || localStorage.getItem(KEY_API_FALLBACK) || "";
     loadBinauralPrefs();
+    loadLocalTracks();
     loadPlaylists();
     applyTtsPrefsToUi();
     syncSpatialUi();
@@ -2034,6 +2464,7 @@
     } catch (_) {}
 
     renderVoiceSelect();
+    renderLocalList();
     renderPlaylists();
     await refreshCacheStats();
     renderHistoryList();

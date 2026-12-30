@@ -50,6 +50,18 @@ button {
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .flex-1 {
   flex: 1 1 auto;
 }
@@ -423,6 +435,29 @@ input[type="range"] {
   color: var(--ok);
 }
 
+.badge.local {
+  background: var(--rose-soft);
+  color: #ffd3e3;
+}
+
+.local-import-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.local-import-label {
+  display: block;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.danger-btn {
+  color: var(--danger);
+  border-color: rgba(255, 123, 138, 0.38);
+}
+
 .track-actions {
   display: flex;
   align-items: center;
@@ -754,7 +789,7 @@ input[type="range"] {
 /* Bottom Navigation */
 .bottom-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-top: 1px solid var(--border);
   background: rgba(5, 6, 10, 0.98);
   padding: 6px 8px calc(6px + var(--safe-bottom));
